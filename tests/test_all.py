@@ -64,8 +64,8 @@ def test_unsure_pairs_go_to_a_person():
 
 
 def test_fact_without_real_evidence_is_dropped(rows):
-    facts, dropped = extract(fake_api(rows), rows[0])
-    assert facts == {"town": "Testtown"} and dropped == ["factory_name"]
+    facts, _, dropped = extract(fake_api(rows), rows[0])
+    assert facts == {"town": "Testtown"} and list(dropped) == ["factory_name"]
 
 
 def test_cut_off_replies(rows):

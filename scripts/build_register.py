@@ -41,10 +41,10 @@ def build(api, rows, shortlist_at=None, decided=None):
     by_id = {r["id"]: r for r in kept}
     for r in kept:
         try:
-            r["facts"], r["dropped"] = extract(api, r)
-            print(f"  {r['id']} facts: {len(r['facts'])} kept, {len(r['dropped'])} dropped for lack of evidence {r['dropped'] or ''}")
+            r["facts"], r["quotes"], r["dropped"] = extract(api, r)
+            print(f"  {r['id']} facts: {len(r['facts'])} kept, {len(r['dropped'])} dropped {', '.join(r['dropped'])}")
         except BadReply as e:       # one bad reply must not stop the run, or go unnoticed
-            r["facts"], r["dropped"] = {}, []
+            r["facts"], r["quotes"], r["dropped"] = {}, {}, {}
             review.append({"why": "could not read the facts from this article", "articles": [r["url"]]})
             print(f"  {r['id']} NO FACTS: {e}")
     records = []
@@ -54,6 +54,12 @@ def build(api, rows, shortlist_at=None, decided=None):
         rec["dropped_without_evidence"] = sorted({d for i in g for d in by_id[i]["dropped"]})
         records.append(rec)
     return {"accidents": records, "needs_a_person": review}
+
+
+def evidence(rows):
+    """The quote behind every fact, for a person to check. Article text, so it stays in out/ and never in the register."""
+    return {r["id"]: {"url": r["url"], "facts": {k: {"value": v, "quote": r["quotes"][k]} for k, v in r["facts"].items()},
+                      "rejected": r["dropped"]} for r in rows if "facts" in r}
 
 
 def main():
@@ -75,6 +81,8 @@ def main():
     (ROOT / "out").mkdir(exist_ok=True)
     path = ROOT / "out" / ("register_mock.json" if a.mock else "register.json")
     path.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    (ROOT / "out" / ("evidence_mock.json" if a.mock else "evidence.json")).write_text(
+        json.dumps(evidence(rows), ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{len(out['accidents'])} accidents, {len(out['needs_a_person'])} items for a person to check. Saved out/{path.name}")
     for rec in out["accidents"]:
         bad = [k for k, v in rec["facts"].items() if v["status"] == "disputed"]

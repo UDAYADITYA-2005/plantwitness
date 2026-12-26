@@ -1,0 +1,61 @@
+"""One test per way the facts went wrong in the first live register."""
+import json
+import build_register
+from plantwitness import articles
+from plantwitness.extract import extract
+from plantwitness.merge import merge_reports
+from plantwitness.sarvam import BadReply
+from tests.fake import fake_api
+from tests.test_all import rep
+
+
+class Replies:
+    """Stands in for the model: gives these replies in order and remembers what was asked."""
+    def __init__(self, *replies):
+        self.replies, self.asked = list(replies), []
+
+    def chat_json(self, system, user, schema):
+        self.asked.append(schema["required"])
+        r = self.replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def said(value, evidence):
+    return {"value": value, "evidence": evidence}
+
+
+def art(text, published="2026-12-09"):
+    return {"id": "t1", "text": text, "published": published}
+
+
+def test_broken_field_is_asked_for_once_more():
+    text = "फैक्टरी में एक श्रमिक की मौत"
+    broken = {"deaths": said("evidence", "")}          # what the model really sent for a03
+    api = Replies(broken, {"deaths": said("1", "एक श्रमिक की मौत")})
+    facts, quotes, dropped = extract(api, art(text))
+    assert facts == {"deaths": "1"} and quotes == {"deaths": "एक श्रमिक की मौत"} and not dropped
+    assert api.asked[1] == ["deaths"]
+    reworded = {"deaths": said("1", "श्रमिक मारा गया")}  # still not in the article: the rule holds
+    facts, quotes, dropped = extract(Replies(reworded, reworded), art(text))
+    assert not facts and not quotes and list(dropped) == ["deaths"]
+    facts, _, dropped = extract(Replies({**broken, "site_type": said("factory", "फैक्टरी")}, BadReply("x")), art(text))
+    assert facts == {"site_type": "factory"} and list(dropped) == ["deaths"]     # a failed second try loses nothing
+
+
+def test_quotes_stay_out_of_the_register():
+    rows = articles.load(need_text=False)
+    for r in rows:
+        r["text"] = f"placeholder {r['id']} " * 20
+    register = json.dumps(build_register.build(fake_api(rows), rows), ensure_ascii=False)
+    assert "placeholder" not in register and "quote" not in register
+    evidence = build_register.evidence(rows)
+    assert evidence["a01"]["facts"]["town"] == {"value": "Testtown", "quote": rows[0]["text"][:20]}
+    assert evidence["a01"]["rejected"]["factory_name"]["reason"] == "quote is not in the article"
+    assert "a11" not in evidence        # not a workplace accident, so no facts were read
+
+
+def test_two_papers_factory_name_stays_disputed():
+    r = merge_reports([rep("Amar Ujala", factory_name="Northgate Sariya Factory"), rep("Bhaskar Digital", factory_name="Blue River Sariya Factory")])
+    assert r["facts"]["factory_name"]["status"] == "disputed" and not r["show_factory_name"]

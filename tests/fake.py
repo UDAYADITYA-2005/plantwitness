@@ -40,7 +40,7 @@ def fake_api(rows, flip_kind=(), flip_pair=(), broken_replies=0):
             out = {k: {"value": "", "evidence": ""} for k in fields}
             out["town"] = {"value": "Testtown", "evidence": text[:20]}
             out["factory_name"] = {"value": "Invented Works", "evidence": "a phrase that is not in the article"}
-            reply = json.dumps(out)
+            reply = json.dumps({k: out[k] for k in fields})
             if broken[0]:
                 broken[0] -= 1
                 reply = reply[:60] + "\n" * 900        # cut off, as seen in the first live run

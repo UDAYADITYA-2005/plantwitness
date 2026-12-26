@@ -84,6 +84,25 @@ def test_factory_name_needs_two_publishers_who_agree():
     assert not merge_reports([rep("A", factory_name="Alpha Steel"), rep("B", factory_name="Alfha Stel")])["show_factory_name"]   # not close enough: a person decides
 
 
+@pytest.mark.parametrize("a, b", [("Rampur", "Raipur"), ("Udaipur", "Jaipur"), ("Raigad", "Raigarh"), ("Sitapur", "Sultanpur"), ("Chandpur", "Chandrapur"),
+                                  ("Hamirpur", "Hajipur"), ("Jaipur", "Jabalpur"), ("Una", "Unnao"), ("Patna", "Patan"), ("Amb", "Kala Amb")])
+def test_different_places_with_similar_names_do_not_agree(a, b):
+    for field in ("town", "district"):
+        assert merge_reports([rep("A", **{field: a}), rep("B", **{field: b})])["facts"][field]["status"] == "disputed"
+
+
+@pytest.mark.parametrize("a, b", [("Navalpuri", "Nabalpuri"), ("Devasara", "Debsra"), ("Devasara", "Devsra"), ("Mahewaganj", "Mahevaganj"), ("Sirmaur", "Sirmaor"),
+                                  ("Kandhamal", "Kandamal"), ("Kala Amb", "Kalamb"), ("Paschim Bardhaman", "Pashchim Bardhaman"), ("Bijnor", "Bijnaur")])
+def test_one_place_spelled_two_ways_still_agrees(a, b):
+    for field in ("town", "district"):
+        assert merge_reports([rep("A", **{field: a}), rep("B", **{field: b})])["facts"][field]["status"] == "agreed"
+
+
+@pytest.mark.parametrize("a, b, shown", [("Shiv Industries", "Shiva Plywood", False), ("Teja Steel", "Tejas Steel", False), ("Surya Steel", "Shurya Steel", True), ("Alpha Textile Park ma", "Alpha Textile Park", True)])
+def test_similar_factory_names_are_not_the_same_name(a, b, shown):
+    assert merge_reports([rep("A", factory_name=a), rep("B", factory_name=b)])["show_factory_name"] == shown
+
+
 def test_deaths_must_match_exactly():
     assert merge_reports([rep("A", deaths="1"), rep("B", deaths="2")])["facts"]["deaths"]["status"] == "disputed"
 

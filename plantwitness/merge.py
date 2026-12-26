@@ -12,12 +12,34 @@ def name_key(name):
     return " ".join([w for w in words if w not in GENERIC] or words)
 
 
+def sound(name):
+    """One spelling for the ways an Indian name is written in English: Navalpuri and Nabalpuri, but not Rampur and Raipur."""
+    s = re.sub(r"[^a-z]", "", name.lower())
+    for old, new in (("ph", "f"), ("ck", "k"), ("c(?!h)", "k"), ("q", "k"), ("[vw]", "b"), ("z", "j"), ("(?<=[^aeiou])h", ""), ("ee", "i"), ("a?oo?|a?u|ou", "u"), ("e", "i")):
+        s = re.sub(old, new, s)
+    s = re.sub(r"(.)\1+", r"\1", s)
+    return s[:1] + s[1:-1].replace("a", "") + s[1:][-1:]      # an "a" inside a name comes and goes: Devsara, Devasara
+
+
+def one_name(a, b):
+    """True if two factory names sound the same, give or take an English plural or a final "ma", which is Gujarati for "in"."""
+    a, b = (" ".join(re.sub(r"(?<=[^aiou])s$", "", w) for w in re.sub(r" ma$", "", name_key(n)).split()) for n in (a, b))
+    return sound(a) == sound(b)
+
+
+def place(name):
+    return re.sub(r"\s*\bdistrict\b\s*", " ", name.lower()).strip()
+
+
+def near_spelling(a, b):
+    return SequenceMatcher(None, place(a), place(b)).ratio() >= 0.7
+
+
 def alike(field, a, b):
     if field == "factory_name":
-        return SequenceMatcher(None, name_key(a), name_key(b)).ratio() >= 0.8
+        return SequenceMatcher(None, name_key(a), name_key(b)).ratio() >= 0.8 and one_name(a, b)
     if field in ("town", "district"):
-        a, b = (re.sub(r"\s*\bdistrict\b\s*", " ", x.lower()).strip() for x in (a, b))
-        return SequenceMatcher(None, a, b).ratio() >= 0.7
+        return near_spelling(a, b) and sound(place(a)) == sound(place(b))
     return a.strip().lower() == b.strip().lower()
 
 
@@ -36,9 +58,15 @@ def groups(ids, same_pairs):
     return list(out.values())
 
 
+def within(town, larger):
+    """True if this town gives the larger place its name, as Lakhimpur does for Lakhimpur Kheri district."""
+    first = " ".join(place(larger).split()[:len(place(town).split())])
+    return near_spelling(town, larger) and sound(place(town)) == sound(first)
+
+
 def nested(a, b):
     """True if one report's town is the larger town or district that the other report puts its village in."""
-    return any(alike("town", x["town"], y[k]) for x, y in ((a, b), (b, a)) for k in ("near_town", "district") if k in y)
+    return any(alike("town", x["town"], y[k]) or within(x["town"], y[k]) for x, y in ((a, b), (b, a)) for k in ("near_town", "district") if k in y)
 
 
 def merge_reports(reports):

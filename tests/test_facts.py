@@ -24,7 +24,7 @@ class Replies:
             if "accident_date" in schema["required"]:
                 r = self.readings.pop(0) if len(self.readings) > 1 else self.readings[0]
             elif schema["required"][0] in (self.extra or {}):
-                r = {k: self.extra[k] for k in schema["required"]}
+                r = {k: self.extra[k] for k in schema["required"] if k in self.extra}
             else:
                 r = self.english or {}
         if isinstance(r, Exception):
@@ -303,3 +303,26 @@ def test_site_type_in_two_languages_agrees_by_its_quote():
     text = "निर्माण कार्य के दौरान"
     a, b = {"site_type": said("निर्माण कार्य", text)}, {"site_type": said("in a construction site", text)}
     assert extract(Replies(b, a, {}, english={"site_type": "construction site"}), art(text))[0] == {"site_type": "construction site"}
+
+
+def test_no_name_is_left_in_a_saved_quote():
+    text = "21 वर्षीय राम कुमार की मौत। फैक्टरी में मशीन गिरी"
+    reply = {"deaths": said("1", "राम कुमार की मौत"), "cause": said("machine fell", "मशीन गिरी")}
+    named = {**reply, "people": ["राम कुमार"]}
+    assert extract(Replies(named), art(text))[1] == {"deaths": "[…] की मौत", "cause": "मशीन गिरी"}
+    # the readings differ on who is in the quote, so masking can't be trusted and the quote is not saved
+    facts, quotes, _ = extract(Replies(named, named, reply), art(text))
+    assert facts["deaths"] == "1" and quotes == {"deaths": None, "cause": "मशीन गिरी"}
+    assert extract(Replies(named, BadReply("x"), BadReply("x")), art(text))[2]["deaths"]["quote"] is None    # one reading can't check itself
+    text = "தொழிலாளி ராம்குமாரை மீட்டனர், உயிரிழந்தார்"
+    tamil = {"deaths": said("1", text), "people": ["ராம்குமார்"]}
+    assert extract(Replies(tamil), art(text))[1] == {"deaths": "தொழிலாளி […] மீட்டனர், உயிரிழந்தார்"}
+
+
+def test_no_name_is_left_in_a_dropped_or_free_text_fact():
+    text = "राम कुमार मशीन में फंसा"
+    reply = {"cause": said(text, text), "people": ["राम कुमार"]}
+    facts, _, dropped = extract(Replies(reply), art(text))
+    assert not facts and "राम" not in json.dumps(dropped, ensure_ascii=False)
+    facts = extract(Replies({"cause": said("Ram Kumar got caught in a machine", text)}), art(text))[0]
+    assert not facts

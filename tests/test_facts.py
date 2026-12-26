@@ -228,3 +228,22 @@ def test_injuries_are_left_out_for_now():
     reply = {"deaths": said("1", "एक मजदूर की मौत"), "injuries": said("2", "दो घायल")}
     facts, quotes, dropped = extract(Replies(reply), art(text))
     assert facts == {"deaths": "1"} and "injuries" not in {**quotes, **dropped}
+
+
+def test_cause_never_says_who_was_at_fault():
+    for quote in ("विभागीय लापरवाही के कारण करंट लगा", "मालिक की गलती से दीवार गिरी", "நிர்வாகத்தின் அலட்சியத்தால் விபத்து",
+                  "মালিকের গাফিলতিতে দুর্ঘটনা", "કંપનીની બેદરકારીથી અકસ્માત", "died due to negligence by the owner", "the contractor was to blame"):
+        reply = {"cause": said("a worker got an electric shock", quote)}
+        facts, _, dropped = extract(Replies(reply, reply), art(quote))
+        assert not facts and dropped["cause"]["reason"] == "it says who was at fault, not what happened", quote
+    text = "दीवार गिर गई"
+    blaming = extract(Replies({"cause": said(text, text)}, {"cause": "wall fell due to the owner's negligence"}), art(text))
+    assert not blaming[0] and blaming[2]["cause"]["reason"] == "it says who was at fault, not what happened"
+
+
+def test_cause_calls_the_person_a_worker():
+    text = "मिट्टी गिर गई"
+    for written, kept in [("soil collapsed on top of it", "soil collapsed on top of a worker"), ("a wall fell on him", "a wall fell on a worker"),
+                          ("the labourer was crushed by a roller", "a worker was crushed by a roller"), ("chain slipped", "chain slipped")]:
+        assert extract(Replies({"cause": said(text, text)}, {"cause": written}), art(text))[0] == {"cause": kept}
+    assert "cause" in extract(Replies({"cause": said(text, text)}, {"cause": "it broke"}), art(text))[2]

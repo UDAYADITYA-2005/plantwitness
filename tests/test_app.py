@@ -93,6 +93,7 @@ def test_table_marks_and_leaves_out_the_cause(client, monkeypatch):
     assert [rows[k]["mark"] for k in rows] == ["differ", "agree", "one", "none"]
     assert rows["deaths"]["status"] == "Only in report A" and rows["deaths"]["cells"][1] == []
     assert rows["deaths"]["cells"][0] == [{"label": "", "value": "1", "quote": None}]
+    assert [c["value"] for c in rows["place"]["cells"][0]] == ["Rampur Village", "Chandpur"]     # the nearby town explains the match
     assert rows["accident_date"]["cells"][1][0]["quote"] == "on Thursday"
     assert not any(w in r.text for w in ("SECRET", "wall", "belt", "mill", "cause"))
 
@@ -102,6 +103,17 @@ def test_place_kinds_that_cannot_be_compared(client, monkeypatch):
     assert rows_of(send(client)[1])["place"]["mark"] == "unclear"
     facts(monkeypatch, {"town": ("Rampur", "x"), "district": ("Bijnor", "x")}, {"town": ("Rampur", "x"), "district": ("Hapur", "x")})
     assert rows_of(send(client)[1])["place"]["mark"] == "differ"
+
+
+def test_a_nearby_town_that_explains_nothing_is_left_out(client, monkeypatch):
+    facts(monkeypatch, {"town": ("Rampur", "x"), "near_town": ("Jelar", "x")}, {"town": ("Rampur", "x")})
+    r, lines = send(client)
+    assert "Jelar" not in r.text and rows_of(lines)["place"]["mark"] == "agree"
+
+
+def test_the_page_labels_its_example(client):
+    page = client.get("/").text
+    assert page.count("Example text, not real news") == 2 and client.get("/docs").status_code == 404
 
 
 def test_a_quote_that_blames_someone_is_withheld(client, monkeypatch):

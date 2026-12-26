@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare two accident reports | Plantwitness</title>
+<meta name="description" content="Paste two news reports and see whether they describe the same workplace accident, and where they agree and differ.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600&family=Anek+Devanagari:wght@400;600&family=Anek+Gujarati:wght@400;600&family=Anek+Latin:wght@400;600;800&family=Anek+Tamil:wght@400;600&display=swap">
+<style>
+:root {
+  --ink: #14304F; --soft: #4A6078; --a: #0B7A75; --b: #7A3B69;
+  --sign: #F5C518; --pale: #E8EEF3; --line: #8296AA; --bad: #A3201D;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: #fff; color: var(--ink);
+  font: 400 1.0625rem/1.5 "Anek Latin", "Anek Devanagari", "Anek Bangla", "Anek Tamil", "Anek Gujarati", "Nirmala UI", system-ui, sans-serif;
+}
+main, header, footer { max-width: 68rem; margin: 0 auto; padding: 0 1rem; }
+header { padding-top: 1.25rem; }
+p { margin: 0 0 .75rem; max-width: 42rem; }
+.brand { font-weight: 600; margin: 0 0 1.25rem; }
+h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); font-weight: 600; line-height: 1.15; margin: 0 0 .5rem; max-width: 24ch; text-wrap: balance; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+button { font: inherit; font-weight: 600; min-height: 3rem; padding: .5rem 1.25rem; border-radius: 6px; cursor: pointer; border: 2px solid var(--ink); }
+.main { background: var(--ink); color: #fff; }
+.other { background: #fff; color: var(--ink); }
+button:disabled { opacity: .55; cursor: progress; }
+.buttons { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; }
+
+.boxes { display: grid; gap: 1.5rem; margin-top: 1rem; }
+fieldset { border: 0; border-top: 6px solid var(--who); margin: 0; padding: .75rem 0 0; min-width: 0; }
+.a { --who: var(--a); } .b { --who: var(--b); }
+legend { float: left; width: 100%; padding: 0; font-weight: 600; font-size: 1.25rem; color: var(--who); }
+legend + * { clear: both; }
+label { display: block; font-weight: 600; margin-bottom: .25rem; }
+textarea, input, select { width: 100%; font: inherit; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: .6rem .7rem; min-height: 3rem; }
+textarea { min-height: 11rem; resize: vertical; display: block; }
+.count { font-size: .9375rem; color: var(--soft); margin: .25rem 0 .75rem; font-variant-numeric: tabular-nums; }
+.count.over { color: var(--bad); font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.example { background: var(--sign); padding: .4rem .75rem; font-weight: 600; width: fit-content; border-radius: 4px; }
+.fail { border-left: 6px solid var(--bad); background: var(--pale); padding: .75rem 1rem; margin: 1rem 0; }
+
+#result { margin: 1.5rem 0 2.5rem; scroll-margin-top: 1rem; }
+#result:focus { outline: none; }
+.verdict { font-size: clamp(2.75rem, 12vw, 6.5rem); font-weight: 800; line-height: .95; letter-spacing: -.02em; margin: 0 0 1rem; max-width: 12ch; }
+.chance { font-size: 1.25rem; }
+.scale { position: relative; max-width: 42rem; margin: 2rem 0 1.5rem; }
+.zones { display: flex; height: 1.5rem; }
+.zones i { display: block; }
+.zones i:nth-child(1), .zones i:nth-child(3) { background: var(--ink); }
+.zones i:nth-child(2) { background: var(--sign); }
+.names { display: flex; font-size: .9375rem; line-height: 1.2; margin-top: .4rem; }
+.names span { padding-right: .35rem; }
+.names span:nth-child(2) { text-align: center; }
+.names span:nth-child(3) { text-align: right; padding: 0; }
+.pin { position: absolute; top: -.5rem; height: 2.3rem; width: 6px; margin-left: -3px; background: #fff; border: 2px solid var(--ink); border-radius: 3px; }
+
+table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: .5rem; }
+caption { text-align: left; font-size: 1.5rem; font-weight: 600; padding: 1rem 0 .5rem; }
+thead th { text-align: left; font-weight: 600; padding: .4rem .75rem .4rem 0; }
+thead th:first-child { color: var(--a); border-bottom: 6px solid var(--a); }
+thead th:last-child { color: var(--b); border-bottom: 6px solid var(--b); padding-left: .75rem; }
+tbody th { text-align: left; background: var(--pale); padding: .5rem .75rem; font-weight: 600; }
+tbody th span { font-weight: 400; margin-left: .5rem; }
+tbody th .differ { background: var(--sign); font-weight: 600; padding: .1rem .5rem; border-radius: 4px; }
+tbody th .agree { font-weight: 600; }
+td { vertical-align: top; padding: .75rem .75rem 1.25rem 0; overflow-wrap: anywhere; }
+td + td { padding-left: .75rem; }
+td p { margin: 0; }
+td .value { font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
+td .kind, td .gap { color: var(--soft); }
+td .part + .part { margin-top: .75rem; }
+blockquote { margin: .25rem 0 0; }
+.note { color: var(--soft); font-size: .9375rem; }
+footer { padding-top: 1.5rem; padding-bottom: 2.5rem; }
+
+@media (min-width: 48rem) { .boxes { grid-template-columns: 1fr 1fr; gap: 2rem; } }
+@media (prefers-reduced-motion: no-preference) {
+  .pin { transition: left .6s ease-out; }
+  html { scroll-behavior: smooth; }
+}
+</style>
+</head>
+<body>
+<header>
+  <p class="brand">Plantwitness</p>
+  <h1>Do these two reports describe the same accident?</h1>
+  <p>Paste two news reports of a workplace accident. They can be in different languages.</p>
+</header>
+<main>
+  <section id="result" tabindex="-1" aria-label="Result" hidden>
+    <p class="example" data-example hidden>Example text, not real news</p>
+    <div aria-live="polite">
+      <h2 class="verdict" id="verdict"></h2>
+      <p class="chance" id="chance"></p>
+    </div>
+    <div class="scale" id="scale" aria-hidden="true" hidden>
+      <div class="zones"><i></i><i></i><i></i></div>
+      <div class="pin" id="pin"></div>
+      <div class="names"><span>Different</span><span>A person should check</span><span>Same</span></div>
+    </div>
+    <p id="progress" role="status"></p>
+    <div id="table"></div>
+  </section>
+  <p class="fail" id="fail" role="alert" hidden></p>
+
+  <form id="form" novalidate>
+    <button type="button" class="other" id="try">Try an example</button>
+    <p class="example" data-example style="margin-top:1rem" hidden>Example text, not real news</p>
+    <div class="boxes" id="boxes"></div>
+    <div class="buttons"><button class="main" id="go">Compare</button></div>
+    <p class="note">The match uses the first 6,000 characters of each report. The facts use all of it. You can make 10 comparisons a day.</p>
+  </form>
+</main>
+<footer>
+  <p class="note">Your text is sent to Sarvam AI to be compared. This site does not store or log it. Results are what the reports say, not a finding of fault, and they can be wrong.</p>
+</footer>
+
+<template id="box">
+  <fieldset>
+    <legend></legend>
+    <div>
+      <label>Report text</label>
+      <textarea name="text" spellcheck="false"></textarea>
+      <p class="count"></p>
+    </div>
+    <div class="two">
+      <div><label>Published on</label><input type="date" name="published"></div>
+      <div><label>Language</label><select name="language">
+        <option value="">Choose</option>
+        <option value="hi-IN">Hindi</option><option value="bn-IN">Bengali</option><option value="ta-IN">Tamil</option>
+        <option value="gu-IN">Gujarati</option><option value="en-IN">English</option>
+      </select></div>
+    </div>
+  </fieldset>
+</template>
+
+<script>
+const MAX = 8000;
+// Invented for this page: the accident, the places and both companies. Not news.
+const EXAMPLE = {
+  a: { language: "hi-IN", published: "2026-12-16", text:
+`नवलपुरी (देवसरा)। देवसरा जिले के नवलपुरी कस्बे में स्थित तरवेलिका स्टील फैक्ट्री में मंगलवार सुबह हादसा हो गया। काम के दौरान लोहे की भारी चादरों का ढेर गिर गया। हादसे में एक मजदूर की मौत हो गई और दो मजदूर घायल हो गए।
+सूचना मिलने पर पुलिस मौके पर पहुंची। अधिकारियों ने बताया कि फैक्ट्री में काम रोक दिया गया है और मामले की जांच की जा रही है।` },
+  b: { language: "bn-IN", published: "2026-12-16", text:
+`দেবসরা জেলার নবলপুরী শহরের একটি ইস্পাত কারখানায় মঙ্গলবার সকালে দুর্ঘটনা ঘটে। ঝুমেরালি ধাতু নামের ওই কারখানায় কাজ চলার সময় লোহার পাতের স্তূপ ধসে পড়ে। দুর্ঘটনায় এক শ্রমিকের মৃত্যু হয়েছে। আহত হয়েছেন আরও দুজন।
+পুলিশ জানিয়েছে, ঘটনার তদন্ত শুরু হয়েছে। কারখানার কাজ আপাতত বন্ধ রাখা হয়েছে।` },
+};
+const VERDICT = { merge: "Same accident", separate: "Different accidents", review: "A person should check" };
+const $ = id => document.getElementById(id);
+const boxes = {};
+
+function el(tag, text, cls) {        // text only, so nothing a report or model says can become HTML
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+for (const k of ["a", "b"]) {
+  const box = $("box").content.cloneNode(true).querySelector("fieldset");
+  box.className = k;
+  box.querySelector("legend").textContent = "Report " + k.toUpperCase();
+  for (const input of box.querySelectorAll("textarea, input, select")) {
+    input.id = `${k}-${input.name}`;
+    input.parentElement.querySelector("label").htmlFor = input.id;
+  }
+  const count = box.querySelector(".count");
+  count.id = k + "-count";
+  const text = box.querySelector("textarea");
+  text.setAttribute("aria-describedby", count.id);
+  text.addEventListener("input", () => { showCount(k); markExample(false); });
+  boxes[k] = { text, count, published: box.querySelector("input"), language: box.querySelector("select") };
+  $("boxes").append(box);
+  showCount(k);
+}
+
+function length(k) { return [...boxes[k].text.value.trim()].length; }
+
+function showCount(k) {
+  const n = length(k), over = n > MAX;
+  boxes[k].count.textContent = `${n.toLocaleString("en-IN")} of 8,000 characters` + (over ? `. Remove ${(n - MAX).toLocaleString("en-IN")} to compare.` : "");
+  boxes[k].count.classList.toggle("over", over);
+}
+
+let isExample = false;
+function markExample(on) {
+  isExample = on;
+  document.querySelector("form [data-example]").hidden = !on;      // the label on a result stays: it belongs to that result
+}
+
+$("try").addEventListener("click", () => {
+  for (const k in EXAMPLE) {
+    for (const field in EXAMPLE[k]) boxes[k][field].value = EXAMPLE[k][field];
+    showCount(k);
+  }
+  fail("");
+  markExample(true);
+});
+
+function fail(message) {
+  $("fail").textContent = message;
+  $("fail").hidden = !message;
+}
+
+function missing() {
+  for (const k in boxes) {
+    const name = "Report " + k.toUpperCase(), n = length(k);
+    if (!n) return [boxes[k].text, `${name}: paste the text of the report.`];
+    if (n > MAX) return [boxes[k].text, `${name} is too long. The limit is 8,000 characters.`];
+    if (!boxes[k].published.value) return [boxes[k].published, `${name}: give the date it was published.`];
+    if (!boxes[k].language.value) return [boxes[k].language, `${name}: choose its language.`];
+  }
+}
+
+function showMatch(m) {
+  $("verdict").textContent = VERDICT[m.action];
+  $("chance").textContent = `Prism puts the chance that this is the same accident at ${(m.p * 100).toFixed(1)}%.`;
+  const wide = [m.different_at, m.same_at - m.different_at, 1 - m.same_at];
+  for (const group of [".zones", ".names"])
+    [...document.querySelector(group).children].forEach((e, i) => { e.style.width = wide[i] * 100 + "%"; });
+  $("scale").hidden = false;
+  $("pin").offsetWidth;              // so that the marker moves from the middle to its place
+  $("pin").style.left = m.p * 100 + "%";
+  $("progress").textContent = m.action === "merge" ? "Reading the facts in both reports. This can take a minute." : "";
+}
+
+function showDate(v) {
+  const d = new Date(v + "T00:00:00Z");
+  return isNaN(d) ? v : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+function cell(parts, field) {
+  const td = el("td");
+  if (!parts.length) td.append(el("p", "Not found", "gap"));
+  for (const p of parts) {
+    const part = el("div", "", "part");
+    if (p.label) part.append(el("p", p.label, "kind"));
+    if (p.hidden) part.append(el("p", "Gives a name. We show it only when both reports agree on it.", "gap"));
+    else {
+      part.append(el("p", field === "accident_date" ? showDate(p.value) : p.value, "value"));
+      part.append(p.quote ? el("blockquote", `“${p.quote}”`) : el("p", "Quote withheld", "gap"));
+    }
+    td.append(part);
+  }
+  return td;
+}
+
+function showFacts(rows) {
+  const table = el("table"), head = el("thead"), top = el("tr");
+  table.append(el("caption", "What each report says"));
+  for (const name of ["Report A", "Report B"]) { const th = el("th", name); th.scope = "col"; top.append(th); }
+  head.append(top);
+  table.append(head);
+  for (const r of rows) {
+    const body = el("tbody"), title = el("tr"), said = el("tr"), th = el("th", r.title);
+    th.colSpan = 2;
+    th.scope = "rowgroup";
+    th.append(" ", el("span", r.status, r.mark));
+    title.append(th);
+    said.append(...r.cells.map(c => cell(c, r.field)));
+    body.append(title, said);
+    table.append(body);
+  }
+  $("table").replaceChildren(table, el("p", "“Not found” means we could not confirm it in that report. The report may still mention it. […] marks a name we removed.", "note"));
+  $("progress").textContent = "";
+}
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  fail("");
+  const wrong = missing();
+  if (wrong) { fail(wrong[1]); wrong[0].focus(); return; }
+
+  const send = {};
+  for (const k in boxes) send[k] = { text: boxes[k].text.value, published: boxes[k].published.value, language: boxes[k].language.value };
+  $("go").disabled = $("try").disabled = true;
+  $("go").textContent = "Comparing";
+  $("verdict").textContent = $("chance").textContent = "";
+  $("table").replaceChildren();
+  $("scale").hidden = true;
+  $("pin").style.left = "50%";
+  $("progress").textContent = "Comparing the two reports.";
+  document.querySelector("#result [data-example]").hidden = !isExample;
+  $("result").hidden = false;
+  $("result").focus({ preventScroll: true });
+  $("result").scrollIntoView();
+
+  let matched = false, done = false;
+  const take = text => {
+    const got = JSON.parse(text);
+    if (got.type === "match") { showMatch(got); matched = true; done = got.action !== "merge"; }
+    if (got.type === "facts") { showFacts(got.rows); done = true; }
+    if (got.type === "error") { fail(got.error + " The match above still stands."); done = true; }
+  };
+  try {
+    const reply = await fetch("/api/compare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(send) });
+    if (!reply.ok) {
+      const got = await reply.json().catch(() => ({}));
+      fail(got.error || "The site could not compare these reports. Try again in a minute.");
+      done = true;
+    } else {
+      const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+      let waiting = "";
+      for (;;) {
+        const { value, done: end } = await reader.read();
+        if (end) break;
+        const lines = (waiting + value).split("\n");
+        waiting = lines.pop();
+        lines.filter(Boolean).forEach(take);
+      }
+    }
+  } catch (e) { /* the connection was cut: said below */ }
+  if (!done) fail(matched ? "The connection ended before the facts were ready. The match above still stands. Compare again to get the facts."
+                          : "The connection ended before there was an answer. Check your internet connection, then compare again.");
+  $("progress").textContent = "";
+  if (!matched) $("result").hidden = true;
+  $("go").disabled = $("try").disabled = false;
+  $("go").textContent = "Compare";
+});
+</script>
+</body>
+</html>

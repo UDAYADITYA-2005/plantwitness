@@ -146,9 +146,12 @@ def table(reads):
     if any(factory["cells"]) and not show_name:     # a wrong name can hurt a real business
         factory["status"] = "Name disputed" if factory["mark"] == "differ" else "Name reported by one source"
         factory["cells"] = [[{"label": "", "hidden": True}] if c else [] for c in factory["cells"]]
+    place = [("town", "Town or village"), ("district", "District")]
+    if status("town") == "consistent":      # the nearby town is never compared, so it is shown only when it explains why the towns fit
+        place.insert(1, ("near_town", "Nearby town"))
     return [
         row("accident_date", "Date of accident", cells(("accident_date", "")), [status("accident_date")]),
-        row("place", "Place", cells(("town", "Town or village"), ("near_town", "Nearby town"), ("district", "District")), [status("town"), status("district")]),
+        row("place", "Place", cells(*place), [status("town"), status("district")]),
         row("deaths", "Deaths", cells(("deaths", "")), [status("deaths")]),
         factory]
 

@@ -4,7 +4,7 @@ from collections import defaultdict
 from difflib import SequenceMatcher
 
 GENERIC = {"factory", "company", "industry", "industries", "pvt", "private", "ltd", "limited", "mill", "plant", "unit", "the",
-           "steel", "bar", "rod", "sariya", "saria", "plywood"}
+           "steel", "bar", "rod", "sariya", "saria", "sarai", "plywood"}
 
 
 def name_key(name):

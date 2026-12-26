@@ -65,11 +65,11 @@ def test_unsure_pairs_go_to_a_person():
 
 def test_fact_without_real_evidence_is_dropped(rows):
     facts, _, dropped = extract(fake_api(rows), rows[0])
-    assert facts == {"town": "Testtown"} and list(dropped) == ["factory_name"]
+    assert facts == {"town": "placeholder"} and list(dropped) == ["factory_name"]
 
 
 def test_cut_off_replies(rows):
-    assert extract(fake_api(rows, broken_replies=2), rows[0])[0] == {"town": "Testtown"}      # third try works
+    assert extract(fake_api(rows, broken_replies=2), rows[0])[0] == {"town": "placeholder"}      # third try works
     out = build_register.build(fake_api(rows, broken_replies=3), rows)                          # first article never works
     assert len(out["accidents"]) == 8
     assert [r["why"] for r in out["needs_a_person"]] == ["could not read the facts from this article"]

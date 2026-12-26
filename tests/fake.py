@@ -38,7 +38,7 @@ def fake_api(rows, flip_kind=(), flip_pair=(), broken_replies=0):
             fields = body["response_format"]["json_schema"]["schema"]["required"]
             assert "reasoning_effort" in body and body["reasoning_effort"] is None and body["max_tokens"] >= 2000
             out = {k: {"value": "", "evidence": ""} for k in fields}
-            out["town"] = {"value": "Testtown", "evidence": text[:20]}
+            out["town"] = {"value": "placeholder", "evidence": text[:20]}
             out["factory_name"] = {"value": "Invented Works", "evidence": "a phrase that is not in the article"}
             reply = json.dumps({k: out[k] for k in fields})
             if broken[0]:

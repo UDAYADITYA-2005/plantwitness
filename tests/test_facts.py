@@ -12,14 +12,24 @@ from tests.fake import fake_api
 class Replies:
     """Stands in for the model: gives these replies in order and remembers what was asked."""
     def __init__(self, *replies):
-        self.replies, self.asked = list(replies), []
+        self.replies, self.asked, self.prompts = list(replies), [], []
 
     def chat_json(self, system, user, schema):
         self.asked.append(schema["required"])
-        r = self.replies.pop(0)
+        self.prompts.append(system)
+        first = len(self.asked) == 1
+        r = {}                          # nothing to say
+        for i, x in enumerate(self.replies):
+            if first or isinstance(x, Exception) or set(x) & set(schema["required"]) or not x:
+                r = self.replies.pop(i)
+                break
         if isinstance(r, Exception):
             raise r
         return r
+
+    def transliterate(self, name, language):
+        assert language == "hi-IN"
+        return {"महेवागंज": "Mahewaganj", "सिरमौर": "Sirmaur", "बिजनौर": "Bijnor", "चांदपुर": "Chandpur"}.get(name, name)
 
 
 def said(value, evidence):
@@ -27,7 +37,7 @@ def said(value, evidence):
 
 
 def art(text, published="2026-12-09"):
-    return {"id": "t1", "text": text, "published": published}
+    return {"id": "t1", "text": text, "published": published, "language": "hi-IN"}
 
 
 def test_broken_field_is_asked_for_once_more():
@@ -36,11 +46,11 @@ def test_broken_field_is_asked_for_once_more():
     api = Replies(broken, {"deaths": said("1", "एक श्रमिक की मौत")})
     facts, quotes, dropped = extract(api, art(text))
     assert facts == {"deaths": "1"} and quotes == {"deaths": "एक श्रमिक की मौत"} and not dropped
-    assert api.asked[1] == ["deaths"]
+    assert sorted(api.asked[1:]) == [["accident_date"], ["deaths"]]        # one field at a time; a missing day is worth a second look
     reworded = {"deaths": said("1", "श्रमिक मारा गया")}  # still not in the article: the rule holds
     facts, quotes, dropped = extract(Replies(reworded, reworded), art(text))
     assert not facts and not quotes and list(dropped) == ["deaths"]
-    facts, _, dropped = extract(Replies({**broken, "site_type": said("factory", "फैक्टरी")}, BadReply("x")), art(text))
+    facts, _, dropped = extract(Replies({**broken, "site_type": said("factory", "फैक्टरी")}, BadReply("x"), BadReply("x")), art(text))
     assert facts == {"site_type": "factory"} and list(dropped) == ["deaths"]     # a failed second try loses nothing
 
 
@@ -49,9 +59,9 @@ def test_quotes_stay_out_of_the_register():
     for r in rows:
         r["text"] = f"placeholder {r['id']} " * 20
     register = json.dumps(build_register.build(fake_api(rows), rows), ensure_ascii=False)
-    assert "placeholder" not in register and "quote" not in register
+    assert rows[0]["text"][:20] not in register and "quote" not in register
     evidence = build_register.evidence(rows)
-    assert evidence["a01"]["facts"]["town"] == {"value": "Testtown", "quote": rows[0]["text"][:20]}
+    assert evidence["a01"]["facts"]["town"] == {"value": "placeholder", "quote": rows[0]["text"][:20]}
     assert evidence["a01"]["rejected"]["factory_name"]["reason"] == "quote is not in the article"
     assert "a11" not in evidence        # not a workplace accident, so no facts were read
 
@@ -73,25 +83,53 @@ def test_no_injuries_mentioned_is_not_a_dropped_fact():
 
 
 def test_values_are_written_in_english_letters():
-    text = "महेवागंज की फैक्टरी में हादसा"
-    api = Replies({"town": said("महेवागंज", "महेवागंज"), "site_type": said("factory", "फैक्टरी")}, {"town": "Mahewaganj"})
+    text = "महेवागंज की फैक्टरी में दीवार गिर गई"
+    api = Replies({"town": said("महेवागंज", "महेवागंज की"), "cause": said("दीवार गिर गई", "दीवार गिर गई")}, {"cause": "wall collapsed"})
     facts, quotes, dropped = extract(api, art(text))
-    assert facts == {"town": "Mahewaganj", "site_type": "factory"} and quotes["town"] == "महेवागंज" and not dropped
-    assert api.asked[1] == ["town"]
+    assert facts == {"town": "Mahewaganj", "cause": "wall collapsed"} and quotes["town"] == "महेवागंज की" and not dropped
+    assert api.asked[-1] == ["cause"]        # names never go to the chat model, which made up a different place
     town = merge_reports([rep("A", town="Mahewaganj"), rep("B", town=facts["town"])])["facts"]["town"]
     assert town["status"] == "agreed"
-    for bad in ({"town": "महेwaganj"}, {}, BadReply("x")):
-        facts, quotes, dropped = extract(Replies({"town": said("महेवागंज", "महेवागंज")}, bad), art(text))
-        assert not facts and not quotes and dropped["town"]["reason"] == "not in English letters"
+    for bad in ({"cause": "दीवार collapsed"}, {}, BadReply("x")):
+        facts, quotes, dropped = extract(Replies({"cause": said("दीवार गिर गई", "दीवार गिर गई")}, *([bad] * 3)), art(text))
+        assert not facts and not quotes and dropped["cause"]["reason"] == "not in English letters"
+
+
+def test_a_name_must_itself_be_in_its_quote():
+    text = "महेवागंज में हादसा"
+    invented = {"town": said("Mahamaya Ganj", "महेवागंज में")}       # what the model really sent for a04
+    api = Replies(invented, {"town": said("महेवागंज", "महेवागंज में")})
+    assert extract(api, art(text))[0] == {"town": "Mahewaganj"} and "the name is not in its quote" in " ".join(api.prompts)
+    assert list(extract(Replies(invented, invented), art(text))[2]) == ["town"]
+    tamil = "புளியமரத்துப்பாளையத்தில்"          # Tamil adds an ending to the name
+    from plantwitness.extract import check
+    assert check("town", said("புளியமரத்துப்பாளையம்", tamil), tamil)[2] is None
+
+
+def test_second_try_for_a_missing_day_and_for_a_death_counted_as_an_injury():
+    text = "शुक्रवार को हादसा, एक कामगार की मौत, दो घायल"
+    got = extract(Replies({"injuries": said("1", "एक कामगार की मौत")},
+                          {"accident_date": said("शुक्रवार", "शुक्रवार को")}, {"injuries": said("2", "दो घायल")}), art(text, "2026-12-26"))
+    assert got[0] == {"accident_date": "2026-12-25", "injuries": "2"} and not got[2]
+
+
+def test_a_refused_home_is_not_saved_anywhere():
+    text = "हादसा। मृतक ग्राम रामपुर के निवासी थे।"
+    home = {"town": said("रामपुर", "रामपुर")}
+    dropped = extract(Replies(home, home), art(text))[2]
+    assert "town" in dropped and "रामपुर" not in json.dumps(dropped, ensure_ascii=False)
+    text = "ग्राम रामपुर निवासी मजदूर की मौत हो गई"
+    api = Replies({"deaths": said("1", text)}, {"deaths": said("1", "मजदूर की मौत")})
+    assert extract(api, art(text))[1] == {"deaths": "मजदूर की मौत"}
 
 
 def test_a_road_is_not_a_district():
     text = "चांदपुर-नूरपुर रोड पर हादसा। जिला सिरमौर के अधिकारी"
     for quote in ("चांदपुर-नूरपुर", "चांदपुर", "चांदपुर-नूरपुर रोड"):
-        facts, _, dropped = extract(Replies({"district": said("Chandpur", quote)}), art(text))
-        assert not facts and dropped["district"]["reason"] == "a road, not a district"
+        facts, _, dropped = extract(Replies({"district": said("चांदपुर", quote)}), art(text))
+        assert not facts and dropped["district"]["reason"] == "a road, not a place"
     for quote in ("सिरमौर", "जिला सिरमौर"):
-        assert extract(Replies({"district": said("Sirmaur", quote)}), art(text))[0] == {"district": "Sirmaur"}
+        assert extract(Replies({"district": said("सिरमौर", quote)}), art(text))[0] == {"district": "Sirmaur"}
 
 
 def test_village_and_its_larger_town_are_not_a_dispute():
@@ -132,10 +170,10 @@ def test_home_hospital_and_police_area_are_never_the_place():
     text = ("फैक्टरी में हादसा। मृतक ग्राम रामपुर, जिला हरदोई के निवासी थे। उन्हें अस्पताल से मेरठ भेजा गया। "
             "कैंट थाना क्षेत्र में शोक। नूरपुर रोड पर जाम। बिजनौर में हादसा। बिजनौर के अस्पताल में शव।")
     for field, quote in [("town", "रामपुर"), ("near_town", "रामपुर"), ("district", "जिला हरदोई"), ("district", "मेरठ"),
-                         ("near_town", "मेरठ"), ("district", "कैंट थाना क्षेत्र"), ("near_town", "नूरपुर रोड")]:
-        facts, quotes, dropped = extract(Replies({field: said("X", quote)}), art(text))
+                         ("near_town", "मेरठ"), ("district", "कैंट थाना क्षेत्र"), ("near_town", "नूरपुर रोड"), ("near_town", "कैंट थाना क्षेत्र")]:
+        facts, quotes, dropped = extract(Replies({field: said(quote, quote)}), art(text))
         assert not facts and not quotes and list(dropped) == [field], (field, quote)
-    assert extract(Replies({"district": said("Bijnor", "बिजनौर")}), art(text))[0] == {"district": "Bijnor"}   # also named elsewhere
+    assert extract(Replies({"district": said("बिजनौर", "बिजनौर")}), art(text))[0] == {"district": "Bijnor"}   # also named elsewhere
 
 
 def test_model_never_sees_the_published_date():
@@ -144,3 +182,26 @@ def test_model_never_sees_the_published_date():
             assert "2026" not in system + user      # it quoted this line as evidence for the date
             return super().chat_json(system, user, schema)
     extract(Watch({}), art("फैक्टरी में हादसा"))
+
+
+def test_the_name_decides_if_it_is_a_road_not_the_words_around_it():
+    text = "चांदपुर के नूरपुर रोड पर हादसा"
+    assert extract(Replies({"town": said("चांदपुर", "चांदपुर के नूरपुर रोड")}), art(text))[1] == {"town": "चांदपुर के नूरपुर रोड"}
+    assert extract(Replies({"town": said("नूरपुर रोड", "नूरपुर रोड पर")}), art(text))[2]["town"]["reason"] == "a road, not a place"
+
+
+def test_names_lose_words_for_village_district_and_near():
+    from plantwitness.extract import check
+    for field, value, bare in [("town", "सेढ़ा गांव", "सेढ़ा"), ("district", "जिला सिरमौर", "सिरमौर"), ("district", "கோவை மாவட்டம்", "கோவை"),
+                               ("near_town", "சுல்தான்பேட்டை அருகே", "சுல்தான்பேட்டை"), ("town", "பாளையத்தில்", "பாளையம்")]:
+        assert check(field, said(value, value), value) == (bare, value, None)
+    facts, _, dropped = extract(Replies({"town": said("बिजनौर", "बिजनौर"), "near_town": said("बिजनौर", "बिजनौर")}), art("बिजनौर में हादसा"))
+    assert facts == {"town": "Bijnor"} and not dropped      # a town is not near itself
+
+
+def test_death_quote_must_speak_of_a_death_and_no_quote_may_run_on():
+    text = "एक गरीब मजदूर की संदिग्ध हालत में मौत हो गई। " + "मजदूर घायल " * 12
+    short = {"deaths": said("1", "एक गरीब मजदूर की")}
+    assert extract(Replies(short, short), art(text))[2]["deaths"]["reason"] == "the quote does not mention a death"
+    long = {"injuries": said("1", ("मजदूर घायल " * 12).strip())}
+    assert extract(Replies(long, long), art(text))[2]["injuries"]["reason"] == "the quote is too long"

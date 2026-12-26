@@ -77,6 +77,11 @@ class Sarvam:
                 problem = f"{e}; finish_reason={why}; {len(text)} characters, {sum(c.isspace() for c in text)} of them blank"
         raise BadReply(problem)
 
+    def transliterate(self, name, language):
+        """A name written in English letters by its sound. The chat model sometimes gives a different real place instead."""
+        return self._retry(lambda: self.sdk.text.transliterate(
+            input=name, source_language_code=language, target_language_code="en-IN")).transliterated_text
+
     def embed(self, texts):
         """768-number vectors, already unit length, so a dot product is the cosine similarity."""
         def go():

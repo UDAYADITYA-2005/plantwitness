@@ -15,6 +15,9 @@ from plantwitness.merge import groups, merge_reports
 from plantwitness.sarvam import ROOT, BadReply, connect
 
 
+LEFT_OUT = ("cause", "site_type")     # free text, which can give away a factory's name. Kept in the evidence file only
+
+
 def build(api, rows, shortlist_at=None, decided=None):
     decided = decided or {}
     kept, review = [], []
@@ -51,9 +54,9 @@ def build(api, rows, shortlist_at=None, decided=None):
             print(f"  {r['id']} NO FACTS: {e}")
     records = []
     for g in groups([r["id"] for r in kept], same):
-        rec = merge_reports([by_id[i] for i in g])
+        rec = merge_reports([{**by_id[i], "facts": {k: v for k, v in by_id[i]["facts"].items() if k not in LEFT_OUT}} for i in g])
         rec["matches"] = [h for pair, h in how.items() if pair[0] in g]
-        rec["dropped_without_evidence"] = sorted({d for i in g for d in by_id[i]["dropped"]})
+        rec["dropped_without_evidence"] = sorted({d for i in g for d in by_id[i]["dropped"] if d not in LEFT_OUT})
         records.append(rec)
     return {"accidents": records, "needs_a_person": review}
 

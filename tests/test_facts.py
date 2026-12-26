@@ -453,3 +453,18 @@ def test_an_age_outside_the_quote_is_not_the_deaths_either():
     ("2", "2 बजे 2 मजदूरों की मौत"), ("1", "एक मजदूर की मौत")])
 def test_a_real_count_beside_an_age_date_or_time_is_kept(value, quote):
     assert deaths(value, quote) == value
+
+
+def test_cause_and_site_type_stay_out_of_the_register(monkeypatch):
+    rows = articles.load(need_text=False)
+    for r in rows:
+        r["text"] = f"placeholder {r['id']} " * 20
+    found = {"deaths": "1", "cause": "a wall fell", "site_type": "Tarvelika Steel Factory"}     # a site type that gives away a name
+    kept = (found, dict.fromkeys(found, "a quote"), {"town": {"value": "", "quote": "", "reason": "x"}})
+    lost = ({}, {}, {k: {"value": v, "quote": "", "reason": "x"} for k, v in found.items()})
+    monkeypatch.setattr(build_register, "extract", lambda api, r: kept if r["id"] != "a01" else lost)
+    out = build_register.build(fake_api(rows), rows)
+    register = json.dumps(out)
+    assert not any(w in register for w in ("cause", "site_type", "wall", "Tarvelika"))
+    assert any(rec["facts"].get("deaths") for rec in out["accidents"]) and any("deaths" in rec["dropped_without_evidence"] for rec in out["accidents"])
+    assert build_register.evidence(rows)["a02"]["facts"]["cause"]["value"] == "a wall fell"      # still there for a person to check

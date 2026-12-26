@@ -39,6 +39,21 @@ python scripts/gate.py
 python scripts/build_register.py
 ```
 
+## The Compare page
+
+`app.py` serves one page. Paste two reports to see whether Prism thinks they describe the same accident, then where they agree and differ. To run it on your computer:
+
+```bash
+uvicorn app:app --reload              # then open http://127.0.0.1:8000
+```
+
+On Vercel, set `SARVAM_API_KEY` as an environment variable. The pasted text goes to Sarvam and is not stored or logged by this site.
+
+**The limit of 10 comparisons a day is a speed bump, not a guarantee.** It is counted in memory, by IP address:
+- Each Vercel instance keeps its own count, so a restart, a new deployment or a second instance starts a visitor at zero again.
+- People who share an IP address, as many do on Indian mobile networks, share one count. Someone who changes network gets a new one.
+- A true daily limit needs a shared store such as Redis. Until then, your Sarvam credit balance is the real cap on spending.
+
 ## Data
 
 `data/articles.csv` holds links to 15 real public news articles with labels, not the articles themselves. Five are traps, such as a factory worker hit by a truck on a public road. The labels are a first draft and **must be checked by a person** before any result is reported.

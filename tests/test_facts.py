@@ -387,3 +387,22 @@ def test_agreed_deaths_without_a_good_quote_get_one_more_reading():
     home = {"deaths": said("1", text)}
     assert extract(Replies(home, extra={"deaths": said("1", "मजदूर की मौत")}), art(text))[1] == {"deaths": "मजदूर की मौत"}
     assert not extract(Replies(home, extra={"deaths": said("2", "मजदूर की मौत")}), art(text))[0]
+
+
+# These letters can be stored as one character, or as a letter and a dot. They look the same, and papers and models use both.
+WHOLE, DOTTED = ("\u095c", "\u09df"), ("\u0921\u093c", "\u09af\u09bc")
+
+
+@pytest.mark.parametrize("i, start, quote", [(0, "नवलपुर में ", "लक{}ी गिरने से एक मजदूर की मौत"), (1, "কারখানায় ", "এক শ্রমিকের মৃত্যু হ{}েছে")])
+@pytest.mark.parametrize("article, model", [(WHOLE, DOTTED), (DOTTED, WHOLE)])
+def test_a_quote_matches_however_its_letters_are_stored(i, start, quote, article, model):
+    reply = {"deaths": said("1", quote.format(model[i]))}
+    facts, quotes, dropped = extract(Replies(reply), art(start + quote.format(article[i])))
+    assert facts == {"deaths": "1"} and quotes == {"deaths": quote.format(DOTTED[i])} and not dropped
+
+
+@pytest.mark.parametrize("i, name, rest", [(0, "गरु{}", "की मौत"), (1, "গরু{}", "মারা গেছেন")])
+@pytest.mark.parametrize("article, model", [(WHOLE, DOTTED), (DOTTED, WHOLE), (WHOLE, WHOLE)])
+def test_a_name_is_masked_however_its_letters_are_stored(i, name, rest, article, model):
+    text, people = f"{name.format(article[i])} {rest}", [name.format(model[i])]
+    assert extract(Replies({"deaths": said("1", text)}, people=(people, people)), art(text))[1] == {"deaths": f"[…] {rest}"}

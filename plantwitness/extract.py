@@ -57,7 +57,7 @@ ENGLISH = (
 
 
 def squash(s):
-    return re.sub(r"\s+", " ", s or "").strip()
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", s or "")).strip()
 
 
 DIED = r"मौत|मृत|मरे|मारे गए|जान चली|जान गई|जान गंवा|प्राण|died|dead|killed|death|உயிரிழ|பலி|இறந்|মৃত|মারা|নিহত|প্রাণ|મોત|મૃત|મરણ|જીવ ગુમાવ"
@@ -278,7 +278,7 @@ def people_in(api, article_text):
 
 def words_named(quote, people):
     """Positions of the words in a quote that are part of these people's names. Endings may be added to a name."""
-    parts = {w.rstrip("\u0bcd").lower() for p in people for w in re.findall(WORD, str(p))}
+    parts = {w.rstrip("\u0bcd").lower() for p in people for w in re.findall(WORD, squash(str(p)))}
     return {m.span() for m in re.finditer(WORD, quote) for p in parts
             if len(p) > 1 and (m[0].lower() == p or (len(p) > 2 and m[0].lower().startswith(p)))}
 

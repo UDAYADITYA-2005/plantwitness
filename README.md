@@ -39,6 +39,22 @@ python scripts/gate.py
 python scripts/build_register.py
 ```
 
+## The register
+
+`/register` lists accidents a person has checked against the articles. Nothing appears there on its own:
+
+```bash
+python scripts/build_register.py      # and again with --fresh
+python scripts/publish.py             # adds new accidents to data/review.csv, on hold
+python scripts/review.py              # writes out/review.html, to read each fact beside its quote
+# set decision to approve or hold in data/review.csv, then:
+python scripts/publish.py             # writes the approved ones to accidents.json, which the site reads
+```
+
+- To leave out a wrong fact, list it under `hide` with a reason. `data/review.csv` is public, so never write a person's or a factory's name in it.
+- If a rebuild changes any fact of an accident, it goes back on hold.
+- `accidents.json` never holds quotes, people's names, factory names, nearby towns, the cause or the kind of workplace. A link is left out if its address spells out the factory's name.
+
 ## The Compare page
 
 `app.py` serves one page. Paste two reports to see whether Prism thinks they describe the same accident, then where they agree and differ. To run it on your computer:

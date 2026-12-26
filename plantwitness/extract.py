@@ -105,9 +105,20 @@ def elsewhere(quote, text):
     return bool(around) and all(re.search(ELSEWHERE, s, re.I) for s in around)
 
 
+GUJARATI = "(?:ના|ની|નું|નો|ને|માં|થી)?"
+SPELLED = "(?:er|e|r|na|ni|nu|no|ma|maa|mam|man)?"
+PLACE_WORDS = (     # words for town, city, village and district, with their usual endings, then their English spellings by sound
+    "शहर|शहरों|कस्बा|कस्बे|गांव|गांवों|गाँव|ग्राम|ज़?िला|ज़?िले|जनपद|"
+    "(?:শহর|গ্রাম)(?:ের|ে|টি|টির|টিতে)?|জেলা(?:র|য়|তে|টি|টির)?|"
+    "மாவட்ட(?:ம்|த்தில்|த்தின்|த்து|த்திற்கு)?|கிராம(?:ம்|த்தில்|த்தின்|த்து|த்திற்கு)?|நகர(?:ம்|த்தில்|த்தின்|த்து|த்திற்கு)|அருகே|"
+    f"શહેર{GUJARATI}|ગામ{GUJARATI}|ગામે|જ[િી]લ્લો|જ[િી]લ્લા{GUJARATI}|"
+    f"town|city|village|district|sh[ae]h[ae]?r{SPELLED}|kasba|kasbe|gaon|ga?anv|ga?av|ga?am{SPELLED}|gram{SPELLED}|gramam|"
+    f"jela(?:r|y|ya|te)?|[zj]ill?[aeo]{SPELLED}|jana?pad|ma?avattam|ma?avatta|ma?avattath?thil|ma?avattath?thin|kiramam|nagaram")
+
+
 def bare(name):
-    """A place name without the words for village, district or near."""
-    name = re.sub(r"(?:^|\s)(?:गांव|गाँव|ग्राम|कस्बा|जिला|जिले|जनपद|village|district|மாவட்டம்|மாவட்ட|அருகே|கிராமம்|জেলা|গ্রাম|જિલ્લો|જિલ્લા|ગામ)(?=\s|$)", " ", name, flags=re.I)
+    """A place name without the separate words for town, city, village, district or near. Empty if that is all it was."""
+    name = re.sub(rf"(?<!\S)(?:{PLACE_WORDS})(?!\S)", " ", name, flags=re.I)
     return re.sub(r"த்தில்$", "ம்", squash(name))       # Tamil "in X-pathil" is the place X-pam
 
 
@@ -199,11 +210,13 @@ def check(field, got, text):
         return value, quote, "the name is not in its quote, in the article's own script"
     if field in ("town", "near_town", "district"):
         value = bare(value)
+        if not value:
+            return "", "", None     # only a word for a town or district: the article does not name the place
         if len(value.split()) > 3:
             return value, quote, "more than a place name"
         if re.search("|".join(w for w in GENERAL if len(w) > 3), value, re.I):
             return value, quote, "a factory, not a place"
-        if not value or is_road(value, text):
+        if is_road(value, text):
             return value, quote, "a road, not a place"
         if re.search(POLICE, value, re.I):
             return value, quote, "a police station area, not a place"
@@ -420,6 +433,11 @@ def extract(api, article):
             facts[k] = english
         else:
             dropped[k] = {"value": facts.pop(k), "quote": quotes.pop(k), "reason": "not in English letters"}
+    for k in ("town", "near_town", "district"):     # spelling by sound can bring back a word for town or district
+        if k in facts and not (name := bare(facts[k])):
+            del facts[k], quotes[k]
+        elif k in facts:
+            facts[k] = name
     if "cause" in facts:
         cause = about_a_worker(facts["cause"])
         wrong = "it names a person" if re.search(r"\b[A-Z][a-z]+ [A-Z][a-z]+|(?<=[a-z,] )[A-Z][a-z]", cause) else BLAMING if re.search(BLAME, cause, re.I) else None if cause else "it does not say what happened to a worker"

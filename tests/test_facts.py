@@ -5,7 +5,7 @@ from tests.test_all import rep      # first: it puts scripts/ on the path
 import pytest
 import build_register
 from plantwitness import articles
-from plantwitness.extract import extract
+from plantwitness.extract import bare, extract
 from plantwitness.merge import merge_reports
 from plantwitness.sarvam import BadReply
 from tests.fake import fake_api
@@ -468,3 +468,40 @@ def test_cause_and_site_type_stay_out_of_the_register(monkeypatch):
     assert not any(w in register for w in ("cause", "site_type", "wall", "Tarvelika"))
     assert any(rec["facts"].get("deaths") for rec in out["accidents"]) and any("deaths" in rec["dropped_without_evidence"] for rec in out["accidents"])
     assert build_register.evidence(rows)["a02"]["facts"]["cause"]["value"] == "a wall fell"      # still there for a person to check
+
+
+def place(field, value, english=None):
+    """The place kept from an article that says it this way, when its sound is spelled this way in English."""
+    api = Replies({field: said(value, value)})
+    api.transliterate = lambda name, language: english or name
+    facts, quotes, dropped = extract(api, art(value))
+    assert facts.keys() == quotes.keys() and not dropped        # a word that is not a place counts as not found
+    return facts.get(field)
+
+
+@pytest.mark.parametrize("field, a, b, status", [
+    ("town", "Nabalpuri shaher", "Navalpuri", "agreed"), ("district", "Devsara jillama", "Devasara", "agreed"),
+    ("town", "Rampur shaher", "Chandpur shaher", "disputed"), ("district", "Bijnor jela", "Hapur jela", "disputed")])
+def test_words_for_town_and_district_do_not_make_places_differ(field, a, b, status):
+    reports = [rep(p, **{field: place(field, "नवलपुरी", x)}) for p, x in (("A", a), ("B", b))]
+    assert merge_reports(reports)["facts"][field]["status"] == status
+
+
+@pytest.mark.parametrize("word", [
+    "शहर", "कस्बे", "गांव", "जिला", "ज़िले", "जनपद", "শহরের", "শহরে", "গ্রামের", "জেলার", "জেলায়", "શહેરના", "શહેરમાં", "ગામમાં", "જિલ્લાના", "જિલ્લામાં",
+    "நகரத்தில்", "கிராமத்தில்", "மாவட்டத்தில்", "மாவட்டத்தின்", "town", "city", "village", "district",
+    "shaher", "shahar", "shaherer", "shaherma", "jela", "jelar", "zila", "zile", "jilla", "jillama", "jillana", "gramer", "gamma", "mavattam"])
+def test_a_word_for_town_or_district_is_not_part_of_the_place(word):
+    assert place("town", "Rampur " + word) == "Rampur"
+    assert place("town", word) is None                     # nothing left: not found
+    assert place("town", "नवलपुरी", word.title()) is None if word.isascii() else True
+
+
+@pytest.mark.parametrize("name", ["Bulandshahr", "Gurugram", "Nandigram", "Jelapur", "Townsville", "Zilaganj", "Shaherpur"])
+def test_part_of_a_longer_name_is_never_removed(name):
+    assert place("town", name) == name == place("town", "बुलंदशहर", name)
+
+
+def test_longer_names_in_their_own_script_stay_whole():
+    for name in ("बुलंदशहर", "नंदीग्राम", "শহরতলি", "গ্রামপুর", "ગામડી", "નવાગામ"):
+        assert bare(name) == name

@@ -1,6 +1,8 @@
 """One test per way the facts went wrong in the first live register."""
 import json
+import threading
 from tests.test_all import rep      # first: it puts scripts/ on the path
+import pytest
 import build_register
 from plantwitness import articles
 from plantwitness.extract import extract
@@ -10,26 +12,26 @@ from tests.fake import fake_api
 
 
 class Replies:
-    """Stands in for the model: gives these replies in order and remembers what was asked."""
-    def __init__(self, *replies):
-        self.replies, self.asked, self.prompts = list(replies), [], []
+    """Stands in for the model. Each reading of the article gets the next reply; the last one repeats."""
+    def __init__(self, *readings, english=None):
+        self.readings, self.english, self.lock = list(readings), english, threading.Lock()
+        self.asked, self.prompts = [], []
 
     def chat_json(self, system, user, schema):
-        self.asked.append(schema["required"])
-        self.prompts.append(system)
-        first = len(self.asked) == 1
-        r = {}                          # nothing to say
-        for i, x in enumerate(self.replies):
-            if first or isinstance(x, Exception) or set(x) & set(schema["required"]) or not x:
-                r = self.replies.pop(i)
-                break
+        with self.lock:
+            self.asked.append(schema["required"])
+            self.prompts.append(system + user)
+            if "accident_date" in schema["required"]:
+                r = self.readings.pop(0) if len(self.readings) > 1 else self.readings[0]
+            else:
+                r = self.english or {}
         if isinstance(r, Exception):
             raise r
         return r
 
     def transliterate(self, name, language):
         assert language == "hi-IN"
-        return {"महेवागंज": "Mahewaganj", "सिरमौर": "Sirmaur", "बिजनौर": "Bijnor", "चांदपुर": "Chandpur"}.get(name, name)
+        return {"महेवागंज": "Mahewaganj", "सिरमौर": "Sirmaur", "बिजनौर": "Bijnor", "चांदपुर": "Chandpur", "अल्फा स्टील फैक्टरी": "Alpha Steel Factory", "अल्फा": "Alpha"}.get(name, name)
 
 
 def said(value, evidence):
@@ -38,20 +40,6 @@ def said(value, evidence):
 
 def art(text, published="2026-12-09"):
     return {"id": "t1", "text": text, "published": published, "language": "hi-IN"}
-
-
-def test_broken_field_is_asked_for_once_more():
-    text = "मंगलवार को फैक्टरी में एक श्रमिक की मौत"
-    broken = {"deaths": said("evidence", "")}          # what the model really sent for a03
-    api = Replies(broken, {"deaths": said("1", "एक श्रमिक की मौत")})
-    facts, quotes, dropped = extract(api, art(text))
-    assert facts == {"deaths": "1"} and quotes == {"deaths": "एक श्रमिक की मौत"} and not dropped
-    assert sorted(api.asked[1:]) == [["accident_date"], ["deaths"]]        # one field at a time; a missing day is worth a second look
-    reworded = {"deaths": said("1", "श्रमिक मारा गया")}  # still not in the article: the rule holds
-    facts, quotes, dropped = extract(Replies(reworded, reworded), art(text))
-    assert not facts and not quotes and list(dropped) == ["deaths"]
-    facts, _, dropped = extract(Replies({**broken, "site_type": said("factory", "फैक्टरी")}, BadReply("x"), BadReply("x")), art(text))
-    assert facts == {"site_type": "factory"} and list(dropped) == ["deaths"]     # a failed second try loses nothing
 
 
 def test_quotes_stay_out_of_the_register():
@@ -73,41 +61,34 @@ def test_two_papers_factory_name_stays_disputed():
 
 def test_values_are_written_in_english_letters():
     text = "महेवागंज की फैक्टरी में दीवार गिर गई"
-    api = Replies({"town": said("महेवागंज", "महेवागंज की"), "cause": said("दीवार गिर गई", "दीवार गिर गई")}, {"cause": "wall collapsed"})
+    api = Replies({"town": said("महेवागंज", "महेवागंज की"), "cause": said("दीवार गिर गई", "दीवार गिर गई")}, english={"cause": "wall collapsed"})
     facts, quotes, dropped = extract(api, art(text))
     assert facts == {"town": "Mahewaganj", "cause": "wall collapsed"} and quotes["town"] == "महेवागंज की" and not dropped
     assert api.asked[-1] == ["cause"]        # names never go to the chat model, which made up a different place
     town = merge_reports([rep("A", town="Mahewaganj"), rep("B", town=facts["town"])])["facts"]["town"]
     assert town["status"] == "agreed"
     for bad in ({"cause": "दीवार collapsed"}, {}, BadReply("x")):
-        facts, quotes, dropped = extract(Replies({"cause": said("दीवार गिर गई", "दीवार गिर गई")}, *([bad] * 3)), art(text))
+        facts, quotes, dropped = extract(Replies({"cause": said("दीवार गिर गई", "दीवार गिर गई")}, english=bad), art(text))
         assert not facts and not quotes and dropped["cause"]["reason"] == "not in English letters"
 
 
 def test_a_name_must_itself_be_in_its_quote():
     text = "महेवागंज में हादसा"
     invented = {"town": said("Mahamaya Ganj", "महेवागंज में")}       # what the model really sent for a04
-    api = Replies(invented, {"town": said("महेवागंज", "महेवागंज में")})
-    assert extract(api, art(text))[0] == {"town": "Mahewaganj"} and "the name is not in its quote" in " ".join(api.prompts)
-    assert list(extract(Replies(invented, invented), art(text))[2]) == ["town"]
+    assert extract(Replies(invented), art(text))[2]["town"]["reason"].startswith("the name is not in its quote")
     tamil = "புளியமரத்துப்பாளையத்தில்"          # Tamil adds an ending to the name
     from plantwitness.extract import check
     assert check("town", said("புளியமரத்துப்பாளையம்", tamil), tamil)[2] is None
 
 
-def test_second_try_for_a_missing_day():
-    got = extract(Replies({}, {"accident_date": said("शुक्रवार", "शुक्रवार को")}), art("शुक्रवार को हादसा", "2026-12-26"))
-    assert got[0] == {"accident_date": "2026-12-25"} and not got[2]
-
-
 def test_a_refused_home_is_not_saved_anywhere():
     text = "हादसा। मृतक ग्राम रामपुर के निवासी थे।"
     home = {"town": said("रामपुर", "रामपुर")}
-    dropped = extract(Replies(home, home), art(text))[2]
+    dropped = extract(Replies(home), art(text))[2]
     assert "town" in dropped and "रामपुर" not in json.dumps(dropped, ensure_ascii=False)
     text = "ग्राम रामपुर निवासी मजदूर की मौत हो गई"
-    api = Replies({"deaths": said("1", text)}, {"deaths": said("1", "मजदूर की मौत")})
-    assert extract(api, art(text))[1] == {"deaths": "मजदूर की मौत"}
+    full = {"deaths": said("1", text)}
+    assert extract(Replies(full, {"deaths": said("1", "मजदूर की मौत")}), art(text))[1] == {"deaths": "मजदूर की मौत"}
 
 
 def test_a_road_is_not_a_district():
@@ -200,26 +181,17 @@ def test_number_words_count_as_numbers():
     assert extract(Replies({"deaths": said("दो", text)}), art(text))[0] == {"deaths": "2"}
 
 
-def test_retry_for_a_missing_day_points_to_the_day_words():
-    text = "फैक्टरी में मंगलवार की रात हादसा हुआ। वह घर से निकला था"
-    api = Replies({}, {"accident_date": said("मंगलवार", "मंगलवार की रात")})
-    assert extract(api, art(text))[0] == {"accident_date": "2026-12-08"} and "मंगलवार की रात" in " ".join(api.prompts)
-    silent = Replies({}, {})
-    extract(silent, art("फैक्टरी से निकला, हादसा हुआ"))
-    assert ["accident_date"] not in silent.asked        # a06: no day in the article, so nothing to ask
-
-
 def test_death_quote_must_speak_of_a_death():
     text = "एक गरीब मजदूर की संदिग्ध हालत में मौत हो गई।"
     short = {"deaths": said("1", "एक गरीब मजदूर की")}
-    assert extract(Replies(short, short), art(text))[2]["deaths"]["reason"] == "the quote does not mention a death"
+    assert extract(Replies(short), art(text))[2]["deaths"]["reason"] == "the quote does not mention a death"
 
 
 def test_quotes_may_have_forty_words_and_no_more():
     for words, kept in ((40, True), (41, False)):
         text = " ".join(["मौत"] + ["हादसा"] * (words - 1))
         reply = {"deaths": said("1", text)}
-        facts, _, dropped = extract(Replies(reply, reply), art(text))
+        facts, _, dropped = extract(Replies(reply), art(text))
         assert facts == ({"deaths": "1"} if kept else {}) and ("deaths" in dropped) != kept
 
 
@@ -234,10 +206,10 @@ def test_cause_never_says_who_was_at_fault():
     for quote in ("विभागीय लापरवाही के कारण करंट लगा", "मालिक की गलती से दीवार गिरी", "நிர்வாகத்தின் அலட்சியத்தால் விபத்து",
                   "মালিকের গাফিলতিতে দুর্ঘটনা", "કંપનીની બેદરકારીથી અકસ્માત", "died due to negligence by the owner", "the contractor was to blame"):
         reply = {"cause": said("a worker got an electric shock", quote)}
-        facts, _, dropped = extract(Replies(reply, reply), art(quote))
+        facts, _, dropped = extract(Replies(reply), art(quote))
         assert not facts and dropped["cause"]["reason"] == "it says who was at fault, not what happened", quote
     text = "दीवार गिर गई"
-    blaming = extract(Replies({"cause": said(text, text)}, {"cause": "wall fell due to the owner's negligence"}), art(text))
+    blaming = extract(Replies({"cause": said(text, text)}, english={"cause": "wall fell due to the owner's negligence"}), art(text))
     assert not blaming[0] and blaming[2]["cause"]["reason"] == "it says who was at fault, not what happened"
 
 
@@ -245,5 +217,52 @@ def test_cause_calls_the_person_a_worker():
     text = "मिट्टी गिर गई"
     for written, kept in [("soil collapsed on top of it", "soil collapsed on top of a worker"), ("a wall fell on him", "a wall fell on a worker"),
                           ("the labourer was crushed by a roller", "a worker was crushed by a roller"), ("chain slipped", "chain slipped")]:
-        assert extract(Replies({"cause": said(text, text)}, {"cause": written}), art(text))[0] == {"cause": kept}
-    assert "cause" in extract(Replies({"cause": said(text, text)}, {"cause": "it broke"}), art(text))[2]
+        assert extract(Replies({"cause": said(text, text)}, english={"cause": written}), art(text))[0] == {"cause": kept}
+    assert "cause" in extract(Replies({"cause": said(text, text)}, english={"cause": "it broke"}), art(text))[2]
+
+
+def test_a_fact_needs_two_of_three_readings():
+    text = "मंगलवार की रात बिजनौर की फैक्टरी में एक श्रमिक की मौत, दो बताए गए"
+    one, two = {"deaths": said("1", "एक श्रमिक की मौत")}, {"deaths": said("2", "श्रमिक की मौत, दो")}
+    broken = {"deaths": said("evidence", "")}          # what the model really sent for a03
+    for readings in ([one, two, one], [two, one, one], [broken, one, one], [{}, one, one], [BadReply("x"), one, one]):
+        facts, quotes, dropped = extract(Replies(*readings), art(text))
+        assert facts == {"deaths": "1"} and quotes == {"deaths": "एक श्रमिक की मौत"} and not dropped
+    for readings in ([one, two, {}], [one, {}, {}], [one, BadReply("x"), BadReply("x")]):
+        facts, _, dropped = extract(Replies(*readings), art(text))
+        assert not facts and dropped["deaths"]["reason"] == "fewer than two readings agree"
+    assert extract(Replies({}), art(text)) == ({}, {}, {})
+    with pytest.raises(BadReply):
+        extract(Replies(BadReply("x")), art(text))
+
+
+def test_readings_agree_on_what_was_said_not_how():
+    text = "अल्फा स्टील फैक्टरी में मंगलवार की रात क्रेन की चेन फिसल गई"
+    a = {"accident_date": said("मंगलवार", "मंगलवार की रात"), "cause": said("crane chain slipped", "क्रेन की चेन फिसल गई"),
+         "site_type": said("steel factory", "स्टील फैक्टरी"), "factory_name": said("अल्फा स्टील फैक्टरी", "अल्फा स्टील फैक्टरी")}
+    b = {"accident_date": said("मंगलवार की रात", "में मंगलवार"), "cause": said("the chain of a crane slipped", "चेन फिसल गई"),
+         "site_type": said("Factory", "फैक्टरी"), "factory_name": said("अल्फा", "अल्फा स्टील")}
+    facts = extract(Replies(a, b, {}), art(text))[0]
+    assert facts["accident_date"] == "2026-12-08" and facts["cause"] in ("crane chain slipped", "the chain of a crane slipped")
+    assert facts["site_type"] == "Factory" and "factory_name" in facts
+    only_general = {"factory_name": said("फैक्टरी", "फैक्टरी")}
+    assert "factory_name" not in extract(Replies(a, only_general, {}), art(text))[0]
+    elsewhere = {"cause": said("factory in the night", "अल्फा स्टील फैक्टरी")}
+    assert "cause" not in extract(Replies(a, elsewhere, {}), art(text))[0]
+
+
+def test_first_prompt_points_to_the_day_words():
+    api = Replies({})
+    extract(api, art("फैक्टरी में मंगलवार की रात हादसा हुआ। वह घर से निकला था"))
+    assert len(api.asked) == 3 and all("day words: मंगलवार की रात हादसा हुआ" in p for p in api.prompts)
+    api = Replies({})
+    extract(api, art("फैक्टरी से निकला, हादसा हुआ"))
+    assert not any("day words" in p for p in api.prompts)      # a06 gives no day
+
+
+def test_calls_are_counted():
+    rows = articles.load(need_text=False)
+    rows[0]["text"] = "placeholder a01 " * 20
+    api = fake_api(rows)
+    extract(api, rows[0])
+    assert len(api.calls) == 3

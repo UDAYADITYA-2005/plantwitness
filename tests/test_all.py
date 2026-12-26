@@ -69,8 +69,8 @@ def test_fact_without_real_evidence_is_dropped(rows):
 
 
 def test_cut_off_replies(rows):
-    assert extract(fake_api(rows, broken_replies=2), rows[0])[0] == {"town": "placeholder"}      # third try works
-    out = build_register.build(fake_api(rows, broken_replies=3), rows)                          # first article never works
+    assert extract(fake_api(rows, broken_replies=2), rows[0])[0] == {"town": "placeholder"}      # a later try works
+    out = build_register.build(fake_api(rows, broken_replies=9), rows)                          # three tries in each of three readings all fail
     assert len(out["accidents"]) == 8
     assert [r["why"] for r in out["needs_a_person"]] == ["could not read the facts from this article"]
 

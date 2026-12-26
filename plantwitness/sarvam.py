@@ -35,11 +35,12 @@ class Sarvam:
     def __init__(self, key, transport=None):
         self.http = httpx.Client(transport=transport, timeout=90)
         self.key = key
+        self.calls = []         # one entry per request sent, so a run can report what it used
         self.sdk = SarvamAI(api_subscription_key=key, httpx_client=self.http)
 
-    @staticmethod
-    def _retry(fn):
+    def _retry(self, fn):
         for wait in WAITS:
+            self.calls.append(1)
             try:
                 return fn()
             except (ApiError, httpx.HTTPStatusError) as e:

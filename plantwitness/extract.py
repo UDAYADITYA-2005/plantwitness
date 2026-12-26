@@ -2,7 +2,9 @@
 import json
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from difflib import SequenceMatcher
 
 from .merge import name_key
 from .sarvam import BadReply
@@ -39,7 +41,10 @@ NAMES = ("town", "near_town", "district", "factory_name")
 NUMBERS = ["एक one ஒரு ஒருவர்", "दो two இரண்டு இருவர்", "तीन three மூன்று மூவர்", "चार four நான்கு", "पांच पाँच five ஐந்து",
            "छह छः six ஆறு", "सात seven ஏழு", "आठ eight எட்டு", "नौ nine ஒன்பது", "दस ten பத்து"]
 HOME = "the home or hospital of someone hurt, not the place of the accident"
-AGAIN = " You read this article once already. Look through it again for this one field. Copy evidence letter for letter. Your last answer was refused: "
+READINGS = 3
+DISAGREE = "fewer than two readings agree"
+GENERAL = {"फैक्ट्री", "फैक्टरी", "कंपनी", "कारखाना", "उद्योग", "மில்", "தொழிற்சாலை", "நிறுவனம்", "কারখানা", "কোম্পানি", "ફેક્ટરી", "કંપની",
+           "factory", "company", "industry", "plant", "mill", "the", "a", "an", "in"}
 MAX_WORDS = 40
 KNOWN = {"கோவை": "Coimbatore"}      # short names that spelling by sound gets wrong: this one came out as Goa
 ENGLISH = (
@@ -213,33 +218,66 @@ def in_english(api, facts, language):
     return out
 
 
+def read(api, user, text, published):
+    """One reading of the article: {field: (value, quote, what is wrong)}, or None if the reply was unusable."""
+    try:
+        raw = api.chat_json(SYSTEM, user, schema(FIELDS))
+    except BadReply:
+        return None
+    seen = {k: check(k, raw.get(k), text) for k in FIELDS}
+    value, quote, wrong = seen["accident_date"]
+    if value and not wrong:
+        day = work_out_date(quote, published)
+        seen["accident_date"] = (day or value, quote, None if day else "the day is not clear")
+    return seen
+
+
+def core(name):
+    return " ".join(w for w in re.findall(WORD, name.lower()) if w not in GENERAL)
+
+
+def agree(field, a, b):
+    """True if two readings, each (value, quote), say the same thing."""
+    if field == "cause":        # wording varies, so they must point at the same words in the article
+        match = SequenceMatcher(None, a[1], b[1], autojunk=False).find_longest_match()
+        return match.size >= 0.5 * min(len(a[1]), len(b[1]))
+    x, y = (a[0].lower(), b[0].lower())
+    if field == "site_type":    # "factory" and "steel factory" agree on "factory"
+        x, y = (set(re.findall(WORD, v)) for v in (x, y))
+        return x <= y or y <= x
+    if field == "factory_name":
+        x, y = core(x), core(y)
+        return bool(x and y) and (x in y or y in x)
+    return x == y
+
+
+def vote(field, answers):
+    """The answer that two readings share, else why there is none. All blank means the article does not say."""
+    good = [(v, q) for v, q, wrong in answers if v and not wrong]
+    for i, a in enumerate(good):
+        for b in good[i + 1:]:
+            if agree(field, a, b):
+                return (*(min(a, b, key=lambda x: len(x[0])) if field == "site_type" else a), None)
+    if good:
+        return (*good[0], DISAGREE)
+    return next((x for x in answers if x[2]), ("", "", None))
+
+
 def extract(api, article):
-    """Returns the facts, the quote behind each one, and the facts dropped with the reason."""
+    """Reads the article three times. Returns the facts two readings agree on, the quote behind each, and the facts dropped with the reason."""
     text = squash(article["text"])
     user = f"Article:\n{article['text']}"
-    raw = api.chat_json(SYSTEM, user, schema(FIELDS))
-    checked = {k: check(k, raw.get(k), text) for k in FIELDS}
-    again = {k: wrong for k, (_, _, wrong) in checked.items() if wrong}
-    if not checked["deaths"][0] and "deaths" not in again:
-        again["deaths"] = "you gave no answer; look once more"
-    if (days := day_phrases(text)) and (not checked["accident_date"][0] or "accident_date" in again):
-        again["accident_date"] = "you missed the day. These phrases have day words; copy the words of the one that tells when the accident happened, or leave it empty if none does: " + " | ".join(days)
-    if checked["town"][0] and checked["town"][0] == checked["district"][0]:
-        again["town"] = "that is the district; is a smaller place named?"
-    for k, why in again.items():        # one more try each, held to the same rules
-        try:
-            second = check(k, api.chat_json(SYSTEM + AGAIN + why, user, schema([k])).get(k), text)
-        except BadReply:
-            continue
-        if second[0] and not second[2]:
-            checked[k] = second
-    if checked["near_town"][0] and checked["near_town"][0] == checked["town"][0]:
-        checked["near_town"] = ("", "", None)
+    if days := day_phrases(text):
+        user = "Phrases in the article with day words: " + " | ".join(days) + "\n\n" + user
+    with ThreadPoolExecutor(READINGS) as pool:
+        readings = [r for r in pool.map(lambda _: read(api, user, text, article["published"]), range(READINGS)) if r]
+    if not readings:
+        raise BadReply("no reading gave usable JSON")
+    voted = {k: vote(k, [r[k] for r in readings]) for k in FIELDS}
+    if voted["near_town"][0] and voted["near_town"][0] == voted["town"][0]:
+        voted["near_town"] = ("", "", None)
     facts, quotes, dropped = {}, {}, {}
-    for k, (value, quote, wrong) in checked.items():
-        if k == "accident_date" and value and not wrong:
-            day = work_out_date(quote, article["published"])
-            value, wrong = day or value, None if day else "the day is not clear"
+    for k, (value, quote, wrong) in voted.items():
         if wrong:
             dropped[k] = {"value": value, "quote": quote, "reason": wrong}
         elif value:

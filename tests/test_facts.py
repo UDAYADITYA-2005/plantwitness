@@ -1,12 +1,12 @@
 """One test per way the facts went wrong in the first live register."""
 import json
+from tests.test_all import rep      # first: it puts scripts/ on the path
 import build_register
 from plantwitness import articles
 from plantwitness.extract import extract
 from plantwitness.merge import merge_reports
 from plantwitness.sarvam import BadReply
 from tests.fake import fake_api
-from tests.test_all import rep
 
 
 class Replies:
@@ -83,3 +83,23 @@ def test_values_are_written_in_english_letters():
     for bad in ({"town": "महेwaganj"}, {}, BadReply("x")):
         facts, quotes, dropped = extract(Replies({"town": said("महेवागंज", "महेवागंज")}, bad), art(text))
         assert not facts and not quotes and dropped["town"]["reason"] == "not in English letters"
+
+
+def test_a_road_is_not_a_district():
+    text = "चांदपुर-नूरपुर रोड पर हादसा। जिला सिरमौर के अधिकारी"
+    for quote in ("चांदपुर-नूरपुर", "चांदपुर", "चांदपुर-नूरपुर रोड"):
+        facts, _, dropped = extract(Replies({"district": said("Chandpur", quote)}), art(text))
+        assert not facts and dropped["district"]["reason"] == "a road, not a district"
+    for quote in ("सिरमौर", "जिला सिरमौर"):
+        assert extract(Replies({"district": said("Sirmaur", quote)}), art(text))[0] == {"district": "Sirmaur"}
+
+
+def test_village_and_its_larger_town_are_not_a_dispute():
+    def town(a, b):
+        return merge_reports([rep("A", **a), rep("B", **b)])["facts"]["town"]["status"]
+    assert town({"town": "Mahewaganj", "near_town": "Lakhimpur"}, {"town": "Lakhimpur"}) == "consistent"
+    assert town({"town": "Lakhimpur"}, {"town": "Mahewaganj", "district": "Lakhimpur Kheri"}) == "consistent"
+    assert town({"town": "Coimbatore"}, {"town": "Sulthanpet", "district": "Coimbatore district"}) == "consistent"
+    assert town({"town": "Mahewaganj", "district": "Lakhimpur Kheri"}, {"town": "Gola", "district": "Lakhimpur Kheri"}) == "disputed"
+    assert town({"town": "Mahewaganj"}, {"town": "Lakhimpur"}) == "disputed"      # neither paper links them, so we can't know
+    assert town({"town": "Chandpur"}, {"town": "Chandpur"}) == "agreed"

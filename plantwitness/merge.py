@@ -16,7 +16,8 @@ def alike(field, a, b):
     if field == "factory_name":
         return SequenceMatcher(None, name_key(a), name_key(b)).ratio() >= 0.8
     if field in ("town", "district"):
-        return SequenceMatcher(None, a.lower(), b.lower()).ratio() >= 0.7
+        a, b = (re.sub(r"\s*\bdistrict\b\s*", " ", x.lower()).strip() for x in (a, b))
+        return SequenceMatcher(None, a, b).ratio() >= 0.7
     return a.strip().lower() == b.strip().lower()
 
 
@@ -35,15 +36,25 @@ def groups(ids, same_pairs):
     return list(out.values())
 
 
+def nested(a, b):
+    """True if one report's town is the larger town or district that the other report puts its village in."""
+    return any(alike("town", x["town"], y[k]) for x, y in ((a, b), (b, a)) for k in ("near_town", "district") if k in y)
+
+
 def merge_reports(reports):
-    """reports: [{"publisher", "url", "facts"}]. Each fact ends up agreed, disputed or from one source."""
+    """reports: [{"publisher", "url", "facts"}]. Each fact ends up agreed, consistent (a village and its town), disputed or from one source."""
     record = {"sources": [{"publisher": r["publisher"], "url": r["url"]} for r in reports], "facts": {}}
     for field in sorted({k for r in reports for k in r["facts"]}):
-        said = [(r["facts"][field], r["publisher"]) for r in reports if field in r["facts"]]
-        if field in ("cause", "site_type"):
-            status = "as reported"      # free text: never claim two wordings agree or clash
-        elif any(not alike(field, a, b) for i, (a, _) in enumerate(said) for b, _ in said[i + 1:]):
+        having = [r for r in reports if field in r["facts"]]
+        said = [(r["facts"][field], r["publisher"]) for r in having]
+        clash = [(a["facts"], b["facts"]) for i, a in enumerate(having) for b in having[i + 1:]
+                 if not alike(field, a["facts"][field], b["facts"][field])]
+        if field in ("cause", "site_type", "near_town"):
+            status = "as reported"      # free text, or one of several towns nearby: never claim they agree or clash
+        elif any(field != "town" or not nested(a, b) for a, b in clash):
             status = "disputed"
+        elif clash:
+            status = "consistent"
         elif len({p for _, p in said}) >= 2:
             status = "agreed"
         else:

@@ -7,8 +7,9 @@ from .sarvam import BadReply
 
 FIELDS = {
     "accident_date": "Date of the accident, not of publication, as YYYY-MM-DD. Work it out from the published date if the article says yesterday or names a weekday.",
-    "town": "Town or village where it happened, in English letters.",
-    "district": "District, in English letters.",
+    "town": "Smallest place named as where the accident happened: village, locality or town, in English letters. Never the home of anyone hurt.",
+    "near_town": "Larger town or city that place is in or near, in English letters, only if the article names it.",
+    "district": "District where the accident happened, in English letters, without the word district. Only if the article names it. Never a road, the city of a hospital, or the home district of anyone hurt.",
     "site_type": "Kind of workplace, in plain English, such as plywood factory.",
     "factory_name": "Name of the factory or company, in English letters. Empty if the article does not name it.",
     "cause": "What happened, in one short English sentence, as reported.",
@@ -47,6 +48,17 @@ def squash(s):
     return re.sub(r"\s+", " ", s or "").strip()
 
 
+ROAD = r"(रोड|मार्ग|सड़क|हाईवे|road|highway|சாலை)"
+
+
+def is_road(quote, text):
+    """True if the quote is a road's name, or the article only ever uses it as part of one."""
+    if re.search(ROAD, quote, re.I) and not re.search(r"जिला|जिले|जनपद|district|மாவட்ட", quote, re.I):
+        return True
+    uses = len(re.findall(re.escape(quote), text))
+    return uses == len(re.findall(re.escape(quote) + r"(?:-\S+)?[\s-]*" + ROAD, text, re.I))
+
+
 def check(field, got, text):
     """Returns (value, quote, what is wrong). No value and nothing wrong means the article does not say."""
     got = got if isinstance(got, dict) else {}
@@ -57,6 +69,8 @@ def check(field, got, text):
         return value, quote, "not a number"
     if not quote or quote not in text:
         return value, quote, "quote is not in the article"
+    if field == "district" and is_road(quote, text):
+        return value, quote, "a road, not a district"
     return value, quote, None
 
 

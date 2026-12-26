@@ -4,6 +4,7 @@ import re
 import unicodedata
 from datetime import date, timedelta
 
+from .merge import name_key
 from .sarvam import BadReply
 
 FIELDS = {
@@ -11,7 +12,7 @@ FIELDS = {
     "town": "Smallest place named as where the accident happened: village, locality or town, copied in the article's own script. Never the home of anyone hurt.",
     "near_town": "Larger town or city that place is in or near, name only, in the article's own script. Empty if not named. Never a road, the city of a hospital, or the home of anyone hurt.",
     "district": "District where the accident happened, copied in the article's own script, without the word district. Often in the dateline at the start, before a colon or in brackets. Empty if not named. Never a road, a police station area, the city of a hospital, or the home district of anyone hurt.",
-    "site_type": "Kind of workplace, in plain English, such as plywood factory.",
+    "site_type": "Kind of workplace, in plain English, such as plywood factory. Never its name.",
     "factory_name": "Name of the factory or company, copied in the article's own script. Empty if the article does not name it. Not a general word such as factory or power station.",
     "cause": "What happened, in one short English sentence, as reported.",
     "deaths": "Number of people killed, as digits.",
@@ -226,4 +227,8 @@ def extract(api, article):
             facts[k] = english
         else:
             dropped[k] = {"value": facts.pop(k), "quote": quotes.pop(k), "reason": "not in English letters"}
+    name = name_key(facts.get("factory_name", ""))      # shown only when show_factory_name is true, so it must not hide in free text
+    for k in ("site_type", "cause"):
+        if name and name in name_key(facts.get(k, "")):
+            dropped[k] = {"value": facts.pop(k), "quote": quotes.pop(k), "reason": "it gives away the factory's name"}
     return facts, quotes, dropped

@@ -205,3 +205,12 @@ def test_death_quote_must_speak_of_a_death_and_no_quote_may_run_on():
     assert extract(Replies(short, short), art(text))[2]["deaths"]["reason"] == "the quote does not mention a death"
     long = {"injuries": said("1", ("मजदूर घायल " * 12).strip())}
     assert extract(Replies(long, long), art(text))[2]["injuries"]["reason"] == "the quote is too long"
+
+
+def test_factory_name_does_not_leak_through_other_facts():
+    text = "Accident at Alpha Plywood Factory"
+    reply = {"factory_name": said("Alpha Plywood Factory", text), "site_type": said("Alpha Plywood Factory", text), "cause": said("press fell", text)}
+    facts, quotes, dropped = extract(Replies(reply), art(text))
+    assert set(facts) == {"factory_name", "cause"} == set(quotes) and dropped["site_type"]["reason"] == "it gives away the factory's name"
+    reply["site_type"] = said("plywood factory", text)
+    assert "site_type" in extract(Replies(reply), art(text))[0]

@@ -1,4 +1,4 @@
-"""The Compare page. Two pasted reports in, one answer out. Pasted text is never stored or logged."""
+"""The Compare page: two pasted reports in, one answer out. Pasted text is never stored or logged. Also serves the register."""
 import json
 import re
 import sys
@@ -196,6 +196,17 @@ def invalid(request, e):
 @app.get("/")
 def page():
     return FileResponse(Path(__file__).with_name("compare.html"), media_type="text/html")
+
+
+@app.get("/register")
+def register():
+    return FileResponse(Path(__file__).with_name("register.html"), media_type="text/html")
+
+
+@app.get("/accidents.json")
+def accidents():
+    """Only accidents a person approved. Written by scripts/publish.py."""
+    return FileResponse(Path(__file__).with_name("accidents.json"), media_type="application/json", headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/api/compare")

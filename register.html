@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register of reported accidents | Plantwitness</title>
+<meta name="description" content="Workplace accidents in India as local newspapers reported them, showing where the reports agree and differ.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;600;800&display=swap">
+<style>
+:root { --ink: #14304F; --soft: #4A6078; --sign: #F5C518; --pale: #E8EEF3; --bad: #A3201D; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--ink); font: 400 1.0625rem/1.5 "Anek Latin", system-ui, sans-serif; }
+main, header, footer { max-width: 52rem; margin: 0 auto; padding: 0 1rem; }
+header { padding-top: 1.25rem; }
+p { margin: 0 0 .75rem; max-width: 42rem; }
+a { color: inherit; text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.brand { font-weight: 600; margin: 0 0 1.25rem; }
+.brand a { display: inline-block; padding: .5rem 0; margin-left: 1rem; }
+.brand a[aria-current] { text-decoration: none; border-bottom: 4px solid var(--sign); }
+h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); font-weight: 600; line-height: 1.15; margin: 0 0 .5rem; max-width: 24ch; text-wrap: balance; }
+.checked { font-weight: 600; }
+.note { color: var(--soft); font-size: .9375rem; }
+article { padding: 2.25rem 0 1.5rem; }
+article + article { border-top: 1px solid var(--soft); }
+h2 { font-size: clamp(2rem, 8vw, 3.25rem); font-weight: 800; line-height: 1; letter-spacing: -.015em; margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.summary { font-size: 1.25rem; }
+.differ { background: var(--sign); border-radius: 6px; padding: 1rem; margin: 1rem 0; }
+.differ h3 { margin: 0 0 .5rem; font-size: 1.25rem; font-weight: 600; }
+.differ dl { margin: 0; }
+.differ dt { font-weight: 600; margin-top: .75rem; }
+.differ dd { margin: 0; }
+.differ .said { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem 1.25rem; }
+.differ .said b { display: block; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+th, td { text-align: left; vertical-align: top; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--pale); overflow-wrap: anywhere; }
+th { font-weight: 600; width: 32%; }
+td:last-child { width: 34%; padding-right: 0; }
+h3.links { font-size: 1.0625rem; font-weight: 600; margin: 1rem 0 .25rem; }
+ul { margin: 0; padding: 0; list-style: none; }
+li a { display: inline-block; padding: .4rem 0; }
+.fail { border-left: 6px solid var(--bad); background: var(--pale); padding: .75rem 1rem; }
+footer { padding-top: 1.5rem; padding-bottom: 2.5rem; }
+</style>
+</head>
+<body>
+<header>
+  <nav class="brand" aria-label="Main">Plantwitness <a href="/">Compare</a> <a href="/register" aria-current="page">Register</a></nav>
+  <h1>Workplace accidents, as newspapers reported them</h1>
+  <p>Reports of the same accident are put together, so you can see what they agree on and where they differ.</p>
+  <p class="checked" id="checked" hidden>Checked against the articles by a person</p>
+</header>
+<main id="list" aria-live="polite"><p class="note">Loading the register.</p></main>
+<footer>
+  <p class="note">This lists what was reported, not every accident, and it is not a finding of fault. Places are written in English by their sound, so a spelling may differ from the one you know. Have two reports of your own? <a href="/">Compare them</a>.</p>
+</footer>
+<script>
+const NAMES = { accident_date: "Date", town: "Town or village", district: "District", deaths: "Deaths" };
+const list = document.getElementById("list");
+
+function el(tag, text, cls) {        // text only, so nothing in the file can become HTML
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function day(v) {
+  const d = new Date(v + "T00:00:00Z");
+  return isNaN(d) ? v : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+const show = (field, v) => field === "accident_date" ? day(v) : v;
+
+function values(a, field) {          // each different value once, whatever its capitals
+  const seen = new Map();
+  for (const s of a.facts[field]?.said ?? []) if (!seen.has(s.value.toLowerCase())) seen.set(s.value.toLowerCase(), show(field, s.value));
+  return [...seen.values()];
+}
+
+function card(a) {
+  const box = el("article"), differ = Object.keys(NAMES).filter(f => a.facts[f]?.status === "differ");
+  const place = ["town", "district"].filter(f => a.facts[f] && !differ.includes(f)).map(f => values(a, f)[0]);
+  const dates = values(a, "accident_date"), deaths = values(a, "deaths"), n = a.sources.length;
+  box.append(el("h2", [...new Set(place)].join(", ") || (differ.includes("town") ? "Reports differ on the place" : "Place not found")));
+  box.append(el("p", [
+    dates.length ? dates.join(" or ") : `Date of accident not found, first reported ${day(a.first_report)}`,
+    deaths.length ? `${deaths.join(" or ")} ${deaths.join() === "1" ? "death" : "deaths"} reported` : "Number of deaths not found",
+    `${n} ${n === 1 ? "report" : "reports"}`].join(". ") + ".", "summary"));
+
+  if (differ.length || a.factory_names_differ) {
+    const strip = el("section", "", "differ"), facts = el("dl");
+    strip.append(el("h3", "The reports differ"), facts);
+    for (const f of differ) {
+      const said = el("dd", "", "said");
+      for (const s of a.facts[f].said) {
+        const of = a.sources.filter(x => x.publisher === s.publisher), one = el("div");
+        one.append(el("b", show(f, s.value)), el("span", s.publisher + (of.length === 1 ? `, published ${day(of[0].published)}` : "")));
+        said.append(one);
+      }
+      facts.append(el("dt", NAMES[f]), said);
+    }
+    if (a.factory_names_differ) facts.append(el("dt", "Factory name"), el("dd", "The reports give different names, so none is shown."));
+    box.append(strip);
+  }
+
+  const table = el("table"), body = el("tbody");
+  for (const f in NAMES) {
+    if (differ.includes(f)) continue;
+    const row = el("tr"), fact = a.facts[f], th = el("th", NAMES[f]);
+    th.scope = "row";
+    row.append(th, el("td", values(a, f).join(" or ") || "Not found"),
+      el("td", !fact ? "" : fact.status === "agree" ? "Agree" : `One source: ${fact.said[0].publisher}`));
+    body.append(row);
+  }
+  table.append(body);
+  if (body.children.length) box.append(table);
+
+  const links = el("ul");
+  for (const s of a.sources) {
+    const item = el("li"), name = `${s.publisher}, ${day(s.published)}`;
+    if (s.url?.startsWith("https://")) {
+      const link = el("a", name);
+      link.href = s.url;
+      link.rel = "noopener";
+      item.append(link);
+    } else item.append(`${name} (no link, because its web address names the factory)`);
+    links.append(item);
+  }
+  box.append(el("h3", n === 1 ? "Read the article" : "Read the articles", "links"), links);
+  return box;
+}
+
+fetch("/accidents.json").then(r => { if (!r.ok) throw r.status; return r.json(); }).then(all => {
+  list.replaceChildren(...all.map(card));
+  if (all.length) document.getElementById("checked").hidden = false;
+  else list.append(el("p", "No accident is published yet. Each one appears here after a person has checked it against its articles."));
+}).catch(() => list.replaceChildren(el("p", "The register could not be loaded. Reload the page to try again.", "fail")));
+</script>
+</body>
+</html>

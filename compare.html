@@ -24,6 +24,8 @@ main, header, footer { max-width: 68rem; margin: 0 auto; padding: 0 1rem; }
 header { padding-top: 1.25rem; }
 p { margin: 0 0 .75rem; max-width: 42rem; }
 .brand { font-weight: 600; margin: 0 0 1.25rem; }
+.brand a { color: inherit; display: inline-block; padding: .5rem 0; margin-left: 1rem; }
+.brand a[aria-current] { text-decoration: none; border-bottom: 4px solid var(--sign); }
 h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); font-weight: 600; line-height: 1.15; margin: 0 0 .5rem; max-width: 24ch; text-wrap: balance; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
@@ -90,7 +92,7 @@ footer { padding-top: 1.5rem; padding-bottom: 2.5rem; }
 </head>
 <body>
 <header>
-  <p class="brand">Plantwitness</p>
+  <nav class="brand" aria-label="Main">Plantwitness <a href="/" aria-current="page">Compare</a> <a href="/register">Register</a></nav>
   <h1>Do these two reports describe the same accident?</h1>
   <p>Paste two news reports of a workplace accident. They can be in different languages.</p>
 </header>

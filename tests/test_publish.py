@@ -189,3 +189,31 @@ def test_the_real_files_keep_to_the_rules():
     with open(ROOT / "data/review.csv", encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     assert len(rows) == 13 and sum(r["decision"].strip().lower() == "approve" for r in rows) == len(live)
+
+
+def deployed():
+    """The project's files, less those .gitignore and vercel.json leave out."""
+    pattern = json.loads((ROOT / "vercel.json").read_text())["functions"]["app.py"]["excludeFiles"]
+    left_out = [p.replace("**", "*") for p in pattern.strip("{}").split(",")]
+    files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
+    return [f for f in files if f and not any(fnmatch(f, p) for p in left_out)]
+
+
+def test_the_site_works_with_only_the_files_that_are_deployed(tmp_path):
+    files = deployed()
+    assert {"app.py", "accidents.json", "register.html", "compare.html"} <= set(files)
+    assert not [f for f in files if f.startswith(("data/", "out/", "articles/", "results/", "scripts/", "tests/"))]
+    for f in files:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_bytes((ROOT / f).read_bytes())
+    code = ("from fastapi.testclient import TestClient; import app; c = TestClient(app.app); assert app.__file__.startswith(%r); "
+            "print([c.get(u).status_code for u in ('/', '/register', '/accidents.json', '/data/review.csv', '/out/register.json')], len(c.get('/accidents.json').json()))" % str(tmp_path))
+    run = subprocess.run([sys.executable, "-W", "ignore", "-c", code], cwd=tmp_path, capture_output=True, text=True)
+    live = len(json.loads((ROOT / "accidents.json").read_text(encoding="utf-8")))
+    assert run.stdout.strip() == f"[200, 200, 200, 404, 404] {live}", run.stderr
+
+
+def test_the_pages_link_to_each_other():
+    register, compare = ((ROOT / f).read_text(encoding="utf-8") for f in ("register.html", "compare.html"))
+    assert 'href="/register"' in compare and 'href="/"' in register
+    assert "Checked against the articles by a person" in register and "innerHTML" not in register + compare

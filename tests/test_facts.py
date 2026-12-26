@@ -126,3 +126,21 @@ def test_date_needs_day_words_from_the_article():
     assert extract(Replies({"accident_date": said("", "")}), art(text)) == ({}, {}, {})        # a06 gives no day at all
     facts, _, dropped = extract(Replies({"accident_date": said("2026-12-08", "जांच जारी")}), art(text))
     assert not facts and dropped["accident_date"]["reason"] == "the day is not clear"
+
+
+def test_home_hospital_and_police_area_are_never_the_place():
+    text = ("फैक्टरी में हादसा। मृतक ग्राम रामपुर, जिला हरदोई के निवासी थे। उन्हें अस्पताल से मेरठ भेजा गया। "
+            "कैंट थाना क्षेत्र में शोक। नूरपुर रोड पर जाम। बिजनौर में हादसा। बिजनौर के अस्पताल में शव।")
+    for field, quote in [("town", "रामपुर"), ("near_town", "रामपुर"), ("district", "जिला हरदोई"), ("district", "मेरठ"),
+                         ("near_town", "मेरठ"), ("district", "कैंट थाना क्षेत्र"), ("near_town", "नूरपुर रोड")]:
+        facts, quotes, dropped = extract(Replies({field: said("X", quote)}), art(text))
+        assert not facts and not quotes and list(dropped) == [field], (field, quote)
+    assert extract(Replies({"district": said("Bijnor", "बिजनौर")}), art(text))[0] == {"district": "Bijnor"}   # also named elsewhere
+
+
+def test_model_never_sees_the_published_date():
+    class Watch(Replies):
+        def chat_json(self, system, user, schema):
+            assert "2026" not in system + user      # it quoted this line as evidence for the date
+            return super().chat_json(system, user, schema)
+    extract(Watch({}), art("फैक्टरी में हादसा"))

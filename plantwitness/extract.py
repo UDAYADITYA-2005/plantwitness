@@ -2,11 +2,12 @@
 import json
 import re
 import unicodedata
+from datetime import date, timedelta
 
 from .sarvam import BadReply
 
 FIELDS = {
-    "accident_date": "Date of the accident, not of publication, as YYYY-MM-DD. Work it out from the published date if the article says yesterday or names a weekday.",
+    "accident_date": "The words in the article that say which day the accident happened, such as yesterday, Monday or 21 December, copied as they are. Do not work out a date. Not the day of a later death, protest or statement. Empty if the article gives no day.",
     "town": "Smallest place named as where the accident happened: village, locality or town, in English letters. Never the home of anyone hurt.",
     "near_town": "Larger town or city that place is in or near, in English letters, only if the article names it.",
     "district": "District where the accident happened, in English letters, without the word district. Only if the article names it. Never a road, the city of a hospital, or the home district of anyone hurt.",
@@ -74,6 +75,54 @@ def check(field, got, text):
     return value, quote, None
 
 
+# Hindi, Tamil and English only. Other languages give no date and are listed as dropped; add their words here.
+WEEKDAYS = ["सोमवार monday திங்க", "मंगलवार tuesday செவ்வா", "बुधवार wednesday புதன்", "गुरुवार गुरूवार बृहस्पतिवार वीरवार thursday வியாழ",
+            "शुक्रवार friday வெள்ளி", "शनिवार saturday சனி", "रविवार इतवार sunday ஞாயி"]
+MONTHS = ["जनवरी january jan ஜனவரி", "फरवरी february feb பிப்ரவரி", "मार्च march mar மார்ச்", "अप्रैल april apr ஏப்ரல்", "मई may மே",
+          "जून june jun ஜூன்", "जुलाई july jul ஜூலை", "अगस्त august aug ஆகஸ்ட்", "सितंबर सितम्बर september sept sep செப்டம்பர்",
+          "अक्टूबर अक्तूबर october oct அக்டோபர்", "नवंबर नवम्बर november nov நவம்பர்", "दिसंबर दिसम्बर december dec டிசம்பர்"]
+DAYS_AGO = ["आज today இன்று", "कल yesterday நேற்று", "परसों day_before"]
+
+
+def place_in(names, word):
+    """Position of a word in one of the lists above, or None. Tamil adds endings, so its words match by their start."""
+    for i, line in enumerate(names):
+        if any(word == n or ("\u0b80" <= n[0] <= "\u0bff" and word.startswith(n)) for n in line.split()):
+            return i
+
+
+def work_out_date(quote, published):
+    """The day the quoted words mean, as YYYY-MM-DD, or None if they are unclear or disagree."""
+    out = date.fromisoformat(published)
+    text = unicodedata.normalize("NFC", quote).replace("\u093c", "").lower()      # without the dot in फ़रवरी
+    text = re.sub(r"நேற்று\s*முன்\s*தினம்|(the )?day before yesterday", " day_before ", text)
+    words = re.findall(r"[^\s,.;:।()\[\]'\"‘’“”–—/-]+", text)
+    weekdays = {i for w in words if (i := place_in(WEEKDAYS, w)) is not None}
+    days = {out - timedelta(i) for w in words if (i := place_in(DAYS_AGO, w)) is not None}
+    numbers = [int(m[1]) if (m := re.fullmatch(r"(\d{1,4})(?:st|nd|rd|th)?", w)) else None for w in words]
+    for i, w in enumerate(words):
+        month = place_in(MONTHS, w)
+        near = [n for n in numbers[max(i - 1, 0):i] + numbers[i + 1:i + 2] if n and n <= 31]
+        if month is None or not near:
+            continue
+        years = [n for n in numbers if n and n >= 1900] or [out.year, out.year - 1]
+        for year in years:
+            try:
+                day = date(year, month + 1, near[0])
+            except ValueError:
+                continue
+            if day <= out:
+                break
+        else:
+            return None
+        days.add(day)
+    if not days:        # a weekday alone means the latest one, up to the day of publication
+        days = {out - timedelta((out.weekday() - i) % 7) for i in weekdays}
+    if len(days) != 1 or weekdays - {d.weekday() for d in days}:
+        return None
+    return days.pop().isoformat()
+
+
 def foreign(s):
     """True if any letter, vowel sign or digit is outside the Latin alphabet."""
     return any(ord(c) > 0x24F and unicodedata.category(c)[0] in "LMN" for c in s)
@@ -113,6 +162,9 @@ def extract(api, article):
     for k, (value, quote, wrong) in checked.items():
         if k == "injuries" and wrong == "not a number" and not quote:
             continue        # still no number and no quote: the article does not mention injuries
+        if k == "accident_date" and value and not wrong:
+            day = work_out_date(quote, article["published"])
+            value, wrong = day or value, None if day else "the day is not clear"
         if wrong:
             dropped[k] = {"value": value, "quote": quote, "reason": wrong}
         elif value:

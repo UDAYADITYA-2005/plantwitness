@@ -103,3 +103,26 @@ def test_village_and_its_larger_town_are_not_a_dispute():
     assert town({"town": "Mahewaganj", "district": "Lakhimpur Kheri"}, {"town": "Gola", "district": "Lakhimpur Kheri"}) == "disputed"
     assert town({"town": "Mahewaganj"}, {"town": "Lakhimpur"}) == "disputed"      # neither paper links them, so we can't know
     assert town({"town": "Chandpur"}, {"town": "Chandpur"}) == "agreed"
+
+
+def test_dates_are_worked_out_in_code():
+    from plantwitness.extract import work_out_date as day
+    assert day("मंगलवार की रात", "2026-12-09") == "2026-12-08"
+    assert day("सोमवार देर रात", "2026-12-15") == "2026-12-14"
+    assert day("நேற்று மதியம்", "2026-12-23") == "2026-12-22"
+    assert day("நேற்று முன்தினம்", "2026-12-23") == "2026-12-21"
+    assert day("வியாழக்கிழமை", "2026-12-23") == "2026-12-17"
+    assert day("21 दिसंबर", "2026-12-24") == day("December 21st", "2026-12-24") == day("Monday, 21 Dec 2026", "2026-12-24") == "2026-12-21"
+    assert day("शनिवार", "2026-04-25") == "2026-04-25"           # published the same day
+    assert day("30 दिसंबर", "2026-01-02") == "2025-12-30"         # over the new year
+    assert day("Tuesday, 21 December", "2026-12-24") is None      # 21 December was a Monday
+    for unclear in ("घर से निकला", "सोमवार या मंगलवार", "31 February", "some time ago", "", "25 December 2027"):
+        assert day(unclear, "2026-12-24") is None
+
+
+def test_date_needs_day_words_from_the_article():
+    text = "मंगलवार की रात हादसा, जांच जारी"
+    assert extract(Replies({"accident_date": said("Tuesday", "मंगलवार की रात")}), art(text))[0] == {"accident_date": "2026-12-08"}
+    assert extract(Replies({"accident_date": said("", "")}), art(text)) == ({}, {}, {})        # a06 gives no day at all
+    facts, _, dropped = extract(Replies({"accident_date": said("2026-12-08", "जांच जारी")}), art(text))
+    assert not facts and dropped["accident_date"]["reason"] == "the day is not clear"

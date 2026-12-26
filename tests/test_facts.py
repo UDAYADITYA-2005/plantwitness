@@ -41,7 +41,7 @@ def art(text, published="2026-12-09"):
 
 
 def test_broken_field_is_asked_for_once_more():
-    text = "फैक्टरी में एक श्रमिक की मौत"
+    text = "मंगलवार को फैक्टरी में एक श्रमिक की मौत"
     broken = {"deaths": said("evidence", "")}          # what the model really sent for a03
     api = Replies(broken, {"deaths": said("1", "एक श्रमिक की मौत")})
     facts, quotes, dropped = extract(api, art(text))
@@ -214,3 +214,18 @@ def test_factory_name_does_not_leak_through_other_facts():
     assert set(facts) == {"factory_name", "cause"} == set(quotes) and dropped["site_type"]["reason"] == "it gives away the factory's name"
     reply["site_type"] = said("plywood factory", text)
     assert "site_type" in extract(Replies(reply), art(text))[0]
+
+
+def test_number_words_count_as_numbers():
+    text = "एक श्रमिक की मौत, दो घायल"
+    facts = extract(Replies({"deaths": said("एक", "एक श्रमिक की मौत"), "injuries": said("दो", "दो घायल")}), art(text))[0]
+    assert facts == {"deaths": "1", "injuries": "2"}
+
+
+def test_retry_for_a_missing_day_points_to_the_day_words():
+    text = "फैक्टरी में मंगलवार की रात हादसा हुआ। वह घर से निकला था"
+    api = Replies({}, {"accident_date": said("मंगलवार", "मंगलवार की रात")})
+    assert extract(api, art(text))[0] == {"accident_date": "2026-12-08"} and "मंगलवार की रात" in " ".join(api.prompts)
+    silent = Replies({}, {})
+    extract(silent, art("फैक्टरी से निकला, हादसा हुआ"))
+    assert ["accident_date"] not in silent.asked        # a06: no day in the article, so nothing to ask

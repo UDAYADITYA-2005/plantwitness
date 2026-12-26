@@ -13,8 +13,8 @@ from tests.fake import fake_api
 
 class Replies:
     """Stands in for the model. Each reading of the article gets the next reply; the last one repeats."""
-    def __init__(self, *readings, english=None):
-        self.readings, self.english, self.lock = list(readings), english, threading.Lock()
+    def __init__(self, *readings, english=None, extra=None):
+        self.readings, self.english, self.extra, self.lock = list(readings), english, extra, threading.Lock()
         self.asked, self.prompts = [], []
 
     def chat_json(self, system, user, schema):
@@ -23,6 +23,8 @@ class Replies:
             self.prompts.append(system + user)
             if "accident_date" in schema["required"]:
                 r = self.readings.pop(0) if len(self.readings) > 1 else self.readings[0]
+            elif schema["required"][0] in (self.extra or {}):
+                r = {k: self.extra[k] for k in schema["required"]}
             else:
                 r = self.english or {}
         if isinstance(r, Exception):
@@ -266,3 +268,38 @@ def test_calls_are_counted():
     api = fake_api(rows)
     extract(api, rows[0])
     assert len(api.calls) == 3
+
+
+def test_a_fact_only_one_reading_found_gets_one_more_reading():
+    text = "बिजनौर की फैक्टरी में एक श्रमिक की मौत"
+    one = {"deaths": said("1", "एक श्रमिक की मौत")}
+    api = Replies(one, {}, {}, extra={"deaths": said("1", "श्रमिक की मौत")})
+    assert extract(api, art(text))[0] == {"deaths": "1"} and len(api.asked) == 4
+    for extra in (said("2", "श्रमिक की मौत"), said("1", "not there"), said("", "")):      # it must agree with the first
+        assert not extract(Replies(one, {}, {}, extra={"deaths": extra}), art(text))[0]
+    api = Replies({}, extra=one)
+    assert extract(api, art(text)) == ({}, {}, {}) and len(api.asked) == 3               # nobody saw it: not asked
+
+
+def test_cause_never_makes_the_worker_the_cause():
+    text = "चेन फिसल गई"
+    for written in ("a worker caused the crane chain to slip", "chain slip caused by a worker"):
+        got = extract(Replies({"cause": said(text, text)}, english={"cause": written}), art(text))
+        assert not got[0] and "cause" in got[2]
+
+
+def test_a_factory_is_not_a_town():
+    text = "अल्फा स्टील फैक्टरी में हादसा"
+    for field in ("town", "near_town", "district"):
+        assert extract(Replies({field: said("अल्फा स्टील फैक्टरी", text)}), art(text))[2][field]["reason"] == "a factory, not a place"
+
+
+def test_month_phrases_keep_their_day_number():
+    from plantwitness.extract import day_phrases
+    assert day_phrases("शादी 11 दिसंबर को हुई। मई में नहीं") == ["11 दिसंबर को हुई"]
+
+
+def test_site_type_in_two_languages_agrees_by_its_quote():
+    text = "निर्माण कार्य के दौरान"
+    a, b = {"site_type": said("निर्माण कार्य", text)}, {"site_type": said("in a construction site", text)}
+    assert extract(Replies(b, a, {}, english={"site_type": "construction site"}), art(text))[0] == {"site_type": "construction site"}

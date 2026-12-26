@@ -67,7 +67,7 @@ def test_quotes_stay_out_of_the_register():
 
 
 def test_two_papers_factory_name_stays_disputed():
-    r = merge_reports([rep("Amar Ujala", factory_name="Northgate Sariya Factory"), rep("Bhaskar Digital", factory_name="Blue River Sariya Factory")])
+    r = merge_reports([rep("Amar Ujala", factory_name="Alpha Sariya Factory"), rep("Bhaskar Digital", factory_name="Example Sariya Factory")])
     assert r["facts"]["factory_name"]["status"] == "disputed" and not r["show_factory_name"]
 
 

@@ -76,12 +76,12 @@ def test_cut_off_replies(rows):
 
 
 def test_factory_name_needs_two_publishers_who_agree():
-    clash = merge_reports([rep("A", factory_name="Alpha Steel Factory"), rep("B", factory_name="Omkar Sariya Factory")])
+    clash = merge_reports([rep("A", factory_name="Alpha Steel Factory"), rep("B", factory_name="Example Sariya Factory")])
     assert clash["facts"]["factory_name"]["status"] == "disputed" and not clash["show_factory_name"]
     assert not merge_reports([rep("A", factory_name="Alpha Steel"), rep("B")])["show_factory_name"]
     assert not merge_reports([rep("A", factory_name="Alpha Steel"), rep("A", factory_name="Alpha Steel")])["show_factory_name"]
-    assert merge_reports([rep("A", factory_name="Omkara Steel Factory"), rep("B", factory_name="Omkar Sariya")])["show_factory_name"]
-    assert not merge_reports([rep("A", factory_name="Alpha Steel"), rep("B", factory_name="Alfa Steel")])["show_factory_name"]   # not close enough: a person decides
+    assert merge_reports([rep("A", factory_name="Examples Steel Factory"), rep("B", factory_name="Example Sariya")])["show_factory_name"]
+    assert not merge_reports([rep("A", factory_name="Alpha Steel"), rep("B", factory_name="Alfha Stel")])["show_factory_name"]   # not close enough: a person decides
 
 
 def test_deaths_must_match_exactly():

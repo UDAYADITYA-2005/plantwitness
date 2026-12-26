@@ -15,7 +15,7 @@ def fake_api(rows, flip_kind=(), flip_pair=(), broken_replies=0):
             assert set(body) == {"model", "state", "questions"}
             if "kind" in body["questions"]:
                 r = by_text[body["state"]["article"]]
-                label = r["label"] if r["id"] not in flip_kind else ("other_accident" if r["label"] != "other_accident" else "workplace_accident")
+                label = (r["label"] or "workplace_accident") if r["id"] not in flip_kind else ("other_accident" if r["label"] != "other_accident" else "workplace_accident")
                 probs = {k: 0.9 if k == label else 0.05 for k in body["questions"]["kind"]["criteria"]}
                 ans = {"kind": {"type": "choice", "choice": label, "confidence": 0.85, "probabilities": probs}}
             else:

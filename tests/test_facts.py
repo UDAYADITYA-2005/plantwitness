@@ -326,3 +326,24 @@ def test_no_name_is_left_in_a_dropped_or_free_text_fact():
     assert not facts and "राम" not in json.dumps(dropped, ensure_ascii=False)
     facts = extract(Replies({"cause": said("Ram Kumar got caught in a machine", text)}), art(text))[0]
     assert not facts
+
+
+def test_bengali_and_gujarati_reports_are_held_to_the_same_rules():
+    from plantwitness.extract import check, work_out_date as day
+    assert day("মঙ্গলবার রাতে", "2026-12-09") == day("મંગળવારે રાત્રે", "2026-12-09") == "2026-12-08"
+    assert day("গতকাল", "2026-12-23") == day("ગઈકાલે", "2026-12-23") == "2026-12-22"
+    assert day("২১ ডিসেম্বর", "2026-12-24") == day("21 ડિસેમ્બરે", "2026-12-24") == "2026-12-21"
+    for one in ("এক শ্রমিকের মৃত্যু", "એક શ્રમિકનું મોત"):
+        assert check("deaths", said("1", one), one)[2] is None
+    for home in ("রামপুরের বাসিন্দা", "રામપુરના રહેવાસી"):
+        assert "someone" in check("town", said(home.split()[0], home), home)[2]
+    for road in ("রামপুর রোড", "રામપુર રોડ"):
+        assert check("town", said(road, road), road)[2] == "a road, not a place"
+
+
+def test_fresh_articles_go_to_their_own_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_register, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.argv", ["build_register.py", "--mock", "--fresh"])
+    build_register.main()
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["evidence_fresh_mock.json", "register_fresh_mock.json"]
+    assert "b01" in json.loads((tmp_path / "out" / "evidence_fresh_mock.json").read_text(encoding="utf-8"))

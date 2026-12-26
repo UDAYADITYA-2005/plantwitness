@@ -2,9 +2,10 @@
 """The full pipeline: articles in, one record per accident out, in out/register.json.
 
 It never uses the labels in data/articles.csv. When Prism is unsure about a pair, your answer in
-data/decisions.csv settles it, and the record says a person decided. Add --mock to test without a key.
+data/decisions.csv settles it, and the record says a person decided. Add --mock to test without a key,
+or --fresh to run on data/fresh.csv instead.
 """
-import argparse, itertools, json, sys
+import argparse, itertools, json, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from plantwitness import articles
@@ -40,9 +41,10 @@ def build(api, rows, shortlist_at=None, decided=None):
             review.append({"why": "may be the same accident", "articles": [a["url"], b["url"]], "p": round(s["p"], 3)})
     by_id = {r["id"]: r for r in kept}
     for r in kept:
+        calls, began = len(api.calls), time.time()
         try:
             r["facts"], r["quotes"], r["dropped"] = extract(api, r)
-            print(f"  {r['id']} facts: {len(r['facts'])} kept, {len(r['dropped'])} dropped {', '.join(r['dropped'])}")
+            print(f"  {r['id']} {len(api.calls) - calls} calls, {time.time() - began:.1f}s, facts: {len(r['facts'])} kept, {len(r['dropped'])} dropped {', '.join(r['dropped'])}")
         except BadReply as e:       # one bad reply must not stop the run, or go unnoticed
             r["facts"], r["quotes"], r["dropped"] = {}, {}, {}
             review.append({"why": "could not read the facts from this article", "articles": [r["url"]]})
@@ -66,9 +68,11 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Hindi and Tamil on a Windows terminal
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mock", action="store_true")
+    ap.add_argument("--fresh", action="store_true", help="use data/fresh.csv and write register_fresh.json")
     ap.add_argument("--shortlist-at", type=float, help="only compare pairs with at least this embedding similarity")
     a = ap.parse_args()
-    rows = articles.load(need_text=not a.mock)
+    rows = articles.load(need_text=not a.mock, file="data/fresh.csv" if a.fresh else "data/articles.csv")
+    kind = ("_fresh" if a.fresh else "") + ("_mock" if a.mock else "")
     if a.mock:
         from tests.fake import fake_api
         for r in rows:
@@ -79,9 +83,9 @@ def main():
         api = connect()
     out = build(api, rows, a.shortlist_at, articles.person_decisions())
     (ROOT / "out").mkdir(exist_ok=True)
-    path = ROOT / "out" / ("register_mock.json" if a.mock else "register.json")
+    path = ROOT / "out" / f"register{kind}.json"
     path.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    (ROOT / "out" / ("evidence_mock.json" if a.mock else "evidence.json")).write_text(
+    (ROOT / "out" / f"evidence{kind}.json").write_text(
         json.dumps(evidence(rows), ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{len(out['accidents'])} accidents, {len(out['needs_a_person'])} items for a person to check. Saved out/{path.name}")
     for rec in out["accidents"]:

@@ -52,21 +52,44 @@ def rows_of(lines):
 def test_same_accident_gives_the_match_then_the_facts(client):
     r, lines = send(client)
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    assert [x["type"] for x in lines] == ["match", "facts"]
+    assert [x["type"] for x in lines] == ["match", "facts"] and lines[1]["heading"] == "What each report says"
     assert lines[0] == {"type": "match", "action": "merge", "p": 0.95, "same_at": 0.8, "different_at": 0.2}
     assert list(rows_of(lines)) == ["accident_date", "place", "deaths", "factory_name"]
 
 
-@pytest.mark.parametrize("p, action", [(0.05, "separate"), (0.5, "review"), (0.799, "review")])
-def test_facts_are_read_only_for_the_same_accident(client, monkeypatch, p, action):
+def unsure(monkeypatch, p=0.5):
+    class Unsure:
+        def decide(self, state, questions):
+            return {"same_event": type("Answer", (), {"noul": p})}
+
+        def transliterate(self, name, language):
+            return "Surya Steel"
+    monkeypatch.setattr(site, "get_api", Unsure)
+
+
+def test_no_facts_are_read_for_different_accidents(client, monkeypatch):
     monkeypatch.setattr(site, "extract", lambda *a: pytest.fail("facts were read"))
-    if action == "review":
-        class Unsure:
-            def decide(self, state, questions):
-                return {"same_event": type("Answer", (), {"noul": p})}
-        monkeypatch.setattr(site, "get_api", Unsure)
     _, lines = send(client, A, C)
-    assert [(x["type"], x["action"], x["p"]) for x in lines] == [("match", action, p)]
+    assert [(x["type"], x["action"], x["p"]) for x in lines] == [("match", "separate", 0.05)]
+
+
+@pytest.mark.parametrize("p", [0.21, 0.5, 0.799])
+def test_an_unsure_pair_gets_a_table_that_says_it_is_not_merged(client, monkeypatch, p):
+    unsure(monkeypatch, p)
+    facts(monkeypatch, {"accident_date": ("2026-12-25", "on Friday"), "deaths": ("1", "one died")}, {"accident_date": ("2026-12-24", "on Thursday")})
+    _, lines = send(client)
+    assert lines[0]["action"] == "review" and lines[1]["heading"] == "Not merged. Here is what each report says"
+    assert [r["mark"] for r in lines[1]["rows"]] == ["differ", "none", "one", "none"]
+
+
+@pytest.mark.parametrize("other, words", [("Gamma Works", "The two names differ"), ("Surya Steel", "The two names match"), (None, "Name reported by one source")])
+def test_an_unsure_pair_never_shows_a_factory_name(client, monkeypatch, other, words):
+    unsure(monkeypatch)
+    facts(monkeypatch, {"factory_name": ("सूर्या स्टील", "सूर्या स्टील में"), "accident_date": ("2026-12-25", "सूर्या स्टील में शुक्रवार को")},
+          {"factory_name": (other, f"at {other}"), "deaths": ("1", f"one died at {other}")} if other else {})
+    r, lines = send(client)
+    assert rows_of(lines)["factory_name"]["status"] == words
+    assert not any(w in r.text for w in ("Surya", "सूर्या", "Gamma"))
 
 
 def test_match_goes_out_before_the_facts_are_read(monkeypatch):

@@ -229,7 +229,7 @@ function showMatch(m) {
   $("scale").hidden = false;
   $("pin").offsetWidth;              // so that the marker moves from the middle to its place
   $("pin").style.left = m.p * 100 + "%";
-  $("progress").textContent = m.action === "merge" ? "Reading the facts in both reports. This can take a minute." : "";
+  $("progress").textContent = m.action !== "separate" ? "Reading the facts in both reports. This can take a minute." : "";
 }
 
 function showDate(v) {
@@ -243,7 +243,7 @@ function cell(parts, field) {
   for (const p of parts) {
     const part = el("div", "", "part");
     if (p.label) part.append(el("p", p.label, "kind"));
-    if (p.hidden) part.append(el("p", "Gives a name. We show it only when both reports agree on it.", "gap"));
+    if (p.hidden) part.append(el("p", p.hidden, "gap"));
     else {
       part.append(el("p", field === "accident_date" ? showDate(p.value) : p.value, "value"));
       part.append(p.quote ? el("blockquote", `“${p.quote}”`) : el("p", "Quote withheld", "gap"));
@@ -253,9 +253,9 @@ function cell(parts, field) {
   return td;
 }
 
-function showFacts(rows) {
+function showFacts(heading, rows) {
   const table = el("table"), head = el("thead"), top = el("tr");
-  table.append(el("caption", "What each report says"));
+  table.append(el("caption", heading));
   for (const name of ["Report A", "Report B"]) { const th = el("th", name); th.scope = "col"; top.append(th); }
   head.append(top);
   table.append(head);
@@ -296,8 +296,8 @@ $("form").addEventListener("submit", async event => {
   let matched = false, done = false;
   const take = text => {
     const got = JSON.parse(text);
-    if (got.type === "match") { showMatch(got); matched = true; done = got.action !== "merge"; }
-    if (got.type === "facts") { showFacts(got.rows); done = true; }
+    if (got.type === "match") { showMatch(got); matched = true; done = got.action === "separate"; }
+    if (got.type === "facts") { showFacts(got.heading, got.rows); done = true; }
     if (got.type === "error") { fail(got.error + " The match above still stands."); done = true; }
   };
   try {

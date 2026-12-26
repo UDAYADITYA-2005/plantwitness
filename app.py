@@ -105,10 +105,10 @@ def read_facts(api, article):
     return facts, quotes, [core(n) for n in names if n]
 
 
-def table(reads):
+def table(reads, merged):
     """One row each for date, place, deaths and factory name. Cause and site type are left out."""
     record = merge_reports([{"publisher": n, "url": "", "facts": r[0]} for n, r in zip(NAMES, reads)])
-    show_name = record["show_factory_name"]
+    show_name = merged and record["show_factory_name"]     # an unsure pair is not one accident, so no name is agreed for it
     hidden = [] if show_name else [n for r in reads for n in r[2]]
 
     def status(field):
@@ -144,8 +144,9 @@ def table(reads):
 
     factory = row("factory_name", "Factory name", cells(("factory_name", "")), [status("factory_name")])
     if any(factory["cells"]) and not show_name:     # a wrong name can hurt a real business
-        factory["status"] = "Name disputed" if factory["mark"] == "differ" else "Name reported by one source"
-        factory["cells"] = [[{"label": "", "hidden": True}] if c else [] for c in factory["cells"]]
+        factory["status"] = {"differ": "Name disputed" if merged else "The two names differ", "agree": "The two names match"}.get(factory["mark"], "Name reported by one source")
+        why = "Gives a name. We show it only when both reports agree on it." if merged else "Gives a name. Not shown, because the reports are not merged."
+        factory["cells"] = [[{"label": "", "hidden": why}] if c else [] for c in factory["cells"]]
     place = [("town", "Town or village"), ("district", "District")]
     if status("town") == "consistent":      # the nearby town is never compared, so it is shown only when it explains why the towns fit
         place.insert(1, ("near_town", "Nearby town"))
@@ -163,7 +164,7 @@ def line(**what):
 def answer(api, match, a, b):
     """The match goes out first, then the facts, one JSON object a line."""
     yield line(type="match", action=match["action"], p=match["p"], same_at=SAME_AT, different_at=DIFFERENT_AT)
-    if match["action"] != "merge":
+    if match["action"] == "separate":
         return
     with ThreadPoolExecutor(2) as pool:
         jobs = [pool.submit(read_facts, api, r) for r in (a, b)]
@@ -172,7 +173,9 @@ def answer(api, match, a, b):
         if failed:
             yield line(type="error", error=f"Could not read the facts from {' and '.join(n for n, _ in failed)}. {[problem(e) for _, e in failed][0]}")
         else:
-            yield line(type="facts", rows=table([j.result() for j in jobs]))
+            merged = match["action"] == "merge"
+            yield line(type="facts", heading="What each report says" if merged else "Not merged. Here is what each report says",
+                       rows=table([j.result() for j in jobs], merged))
     except Exception as e:
         yield line(type="error", error=f"Could not build the table. {problem(e)}")
 

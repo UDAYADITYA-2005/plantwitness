@@ -1,4 +1,5 @@
 """Every Sarvam call goes through this file: key loading, retries, embeddings."""
+import json
 import os
 import sys
 import time
@@ -26,6 +27,10 @@ def load_key():
     return None
 
 
+class BadReply(Exception):
+    """The model did not return usable JSON after several tries."""
+
+
 class Sarvam:
     def __init__(self, key, transport=None):
         self.http = httpx.Client(transport=transport, timeout=90)
@@ -49,16 +54,28 @@ class Sarvam:
         return self._retry(lambda: self.sdk.decisions.create(model="sarvam-prism", state=state, questions=questions)).answers
 
     def chat_json(self, system, user, schema):
-        """Sarvam-105B, reply forced into a JSON schema. Returns the raw JSON string."""
-        r = self._retry(lambda: self.sdk.chat.completions(
-            model="sarvam-105b",
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            response_format={"type": "json_schema", "json_schema": {"name": "accident", "schema": schema, "strict": True}},
-        ))
-        text = r.choices[0].message.content
-        if not text:
-            raise RuntimeError(f"No answer text (finish_reason={r.choices[0].finish_reason}). Reasoning may have used the token budget.")
-        return text
+        """Sarvam-105B, reply forced into a JSON schema. Returns a dict, or raises BadReply.
+
+        Reasoning is on by default and shares the token budget with the JSON, which can cut the JSON short.
+        So it is switched off here. A schema does not protect against a cut-off reply, so each one is checked.
+        """
+        problem = ""
+        for temperature in (0.0, 0.3, 0.6):
+            r = self._retry(lambda: self.sdk.chat.completions(
+                model="sarvam-105b",
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                response_format={"type": "json_schema", "json_schema": {"name": "accident", "schema": schema, "strict": True}},
+                reasoning_effort=None, max_tokens=4000, temperature=temperature,
+            ))
+            text, why = r.choices[0].message.content or "", r.choices[0].finish_reason
+            try:
+                got = json.loads(text)
+                if isinstance(got, dict):
+                    return got
+                problem = "the reply was not a JSON object"
+            except ValueError as e:
+                problem = f"{e}; finish_reason={why}; {len(text)} characters, {sum(c.isspace() for c in text)} of them blank"
+        raise BadReply(problem)
 
     def embed(self, texts):
         """768-number vectors, already unit length, so a dot product is the cosine similarity."""

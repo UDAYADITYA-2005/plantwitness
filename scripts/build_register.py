@@ -11,7 +11,7 @@ from plantwitness import articles
 from plantwitness.extract import extract
 from plantwitness.judge import classify, same_event
 from plantwitness.merge import groups, merge_reports
-from plantwitness.sarvam import ROOT, connect
+from plantwitness.sarvam import ROOT, BadReply, connect
 
 
 def build(api, rows, shortlist_at=None, decided=None):
@@ -40,7 +40,13 @@ def build(api, rows, shortlist_at=None, decided=None):
             review.append({"why": "may be the same accident", "articles": [a["url"], b["url"]], "p": round(s["p"], 3)})
     by_id = {r["id"]: r for r in kept}
     for r in kept:
-        r["facts"], r["dropped"] = extract(api, r)
+        try:
+            r["facts"], r["dropped"] = extract(api, r)
+            print(f"  {r['id']} facts: {len(r['facts'])} kept, {len(r['dropped'])} dropped for lack of evidence {r['dropped'] or ''}")
+        except BadReply as e:       # one bad reply must not stop the run, or go unnoticed
+            r["facts"], r["dropped"] = {}, []
+            review.append({"why": "could not read the facts from this article", "articles": [r["url"]]})
+            print(f"  {r['id']} NO FACTS: {e}")
     records = []
     for g in groups([r["id"] for r in kept], same):
         rec = merge_reports([by_id[i] for i in g])

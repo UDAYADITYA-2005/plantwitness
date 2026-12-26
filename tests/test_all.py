@@ -68,6 +68,13 @@ def test_fact_without_real_evidence_is_dropped(rows):
     assert facts == {"town": "Testtown"} and dropped == ["factory_name"]
 
 
+def test_cut_off_replies(rows):
+    assert extract(fake_api(rows, broken_replies=2), rows[0])[0] == {"town": "Testtown"}      # third try works
+    out = build_register.build(fake_api(rows, broken_replies=3), rows)                          # first article never works
+    assert len(out["accidents"]) == 8
+    assert [r["why"] for r in out["needs_a_person"]] == ["could not read the facts from this article"]
+
+
 def test_factory_name_needs_two_publishers_who_agree():
     clash = merge_reports([rep("A", factory_name="Alpha Steel Factory"), rep("B", factory_name="Omkar Sariya Factory")])
     assert clash["facts"]["factory_name"]["status"] == "disputed" and not clash["show_factory_name"]

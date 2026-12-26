@@ -4,7 +4,8 @@ import httpx
 from plantwitness.sarvam import Sarvam
 
 
-def fake_api(rows, flip_kind=(), flip_pair=()):
+def fake_api(rows, flip_kind=(), flip_pair=(), broken_replies=0):
+    broken = [broken_replies]
     by_text = {r["text"][:6000]: r for r in rows}
 
     def handler(req):
@@ -35,11 +36,16 @@ def fake_api(rows, flip_kind=(), flip_pair=()):
         if path.endswith("/chat/completions"):
             text = body["messages"][1]["content"].split("Article:\n", 1)[1]
             fields = body["response_format"]["json_schema"]["schema"]["required"]
-            out = {k: {"value": None, "evidence": None} for k in fields}
+            assert "reasoning_effort" in body and body["reasoning_effort"] is None and body["max_tokens"] >= 2000
+            out = {k: {"value": "", "evidence": ""} for k in fields}
             out["town"] = {"value": "Testtown", "evidence": text[:20]}
             out["factory_name"] = {"value": "Invented Works", "evidence": "a phrase that is not in the article"}
+            reply = json.dumps(out)
+            if broken[0]:
+                broken[0] -= 1
+                reply = reply[:60] + "\n" * 900        # cut off, as seen in the first live run
             return httpx.Response(200, json={"id": "x", "object": "chat.completion", "created": 1, "model": "sarvam-105b", "choices": [
-                {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": json.dumps(out)}}],
+                {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": reply}}],
                 "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}})
         return httpx.Response(404, json={"error": path})
     return Sarvam("fake", transport=httpx.MockTransport(handler))

@@ -1,0 +1,12 @@
+id,url,publisher,language,published,label,event_id,note
+b01,https://najarbandi.in/durgapur-shyam-steel-factory-gas-leak-four-workers-dead/,Najarbandi,bn-IN,2026-12-23,workplace_accident,F1,Bengali; Durgapur gas leak
+b02,https://www.aajtak.in/west-bengal/story/toxic-gas-leak-at-private-factory-in-durgapur-kills-four-workers-two-others-injured-while-attempting-rescue-lcly-rptc-2728508-2026-12-23,AajTak,hi-IN,2026-12-23,workplace_accident,F1,Hindi; same accident as b01
+b03,https://dailypioneer.com/india/four-workers-die-in-suspected-gas-leak-at-private-steel-plant-in-durgapur,The Pioneer,en-IN,2026-12-23,workplace_accident,F1,English; same accident as b01
+b04,https://www.etvbharat.com/gu/state/major-fire-tragedy-in-surat-a-fire-broke-out-at-a-furniture-warehouse-in-ichhapore-surat-gjs26122001209,ETV Bharat Gujarati,gu-IN,2026-12-20,,F2,Gujarati; Surat fire; kind not scored because reports differ on whether the workers were asleep
+b05,https://www.patrika.com/national-news/surat-textile-park-massive-fire-9-workers-dead-21258836,Patrika,hi-IN,2026-12-20,,F2,Hindi; same accident as b04; kind not scored
+b06,https://www.prabhatkhabar.com/national/nine-migrant-workers-dead-odisha-fumes,Prabhat Khabar,hi-IN,2026-12-23,other_accident,F3,Trap: workers died asleep in a rented house on the same night as F1 and also from fumes
+b07,https://www.etvbharat.com/hi/bharat/odisha-kandhamal-several-workers-die-in-suspected-generator-fum-cm-orders-rdc-level-probe-hin26122302184,ETV Bharat Hindi,hi-IN,2026-12-23,other_accident,F3,Same accident as b06
+b08,https://navbharatlive.com/madhya-pradesh/ujjain/ujjain-labour-accident-worker-falls-from-third-floor-szb28,Navbharat Live,hi-IN,2026-12-21,workplace_accident,F4,Ujjain fall; says a lever broke
+b09,https://www.dainikjagranmpcg.com/state/madhya-pradesh/worker-dies-after-falling-from-under-construction-building-in-ujjain/article-78282,Dainik Jagran MPCG,hi-IN,2026-12-21,workplace_accident,F4,Same accident as b08; says a cable broke
+b10,https://bhaskardigital.com/major-explosion-at-the-chinakuri-coal-min/,Bhaskar Digital,hi-IN,2026-12-14,workplace_accident,F5,Mine blast in the same district as F1; early report with 2 deaths
+b11,https://www.indiatv.in/west-bengal/asansol-mine-blast-death-toll-reaches-42-19-still-missing-as-rescue-ops-continue-at-chinakuri-2026-12-26-1261644,India TV,hi-IN,2026-12-26,workplace_accident,F5,Same accident as b10 twelve days later with 42 deaths

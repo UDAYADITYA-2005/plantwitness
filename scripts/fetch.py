@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Save the text of each article in data/articles.csv to articles/ on this computer.
+"""Save the text of each listed article to articles/ on this computer.
+
+  python scripts/fetch.py            data/articles.csv
+  python scripts/fetch.py --fresh    data/fresh.csv
 
 Reads each page once, slowly, and only where the site's robots.txt allows it.
 articles/ is ignored by git: article text belongs to the publishers, so never publish it.
@@ -87,7 +90,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Hindi and Tamil on a Windows terminal
     (ROOT / "articles").mkdir(exist_ok=True)
     todo = []
-    with open(ROOT / "data/articles.csv", encoding="utf-8", newline="") as f:
+    with open(ROOT / ("data/fresh.csv" if "--fresh" in sys.argv else "data/articles.csv"), encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     for r in rows:
         path = ROOT / "articles" / f"{r['id']}.txt"
@@ -99,11 +102,14 @@ def main():
             else:
                 time.sleep(3)
                 text = article_text(get(r["url"]))
-                if len(text) >= 150:
+                if re.search(r"google se login|log ?in to continue|subscribe to read", text, re.I):
+                    why = "got a login page, not the article"
+                elif len(text) >= 150:
                     path.write_text(text, encoding="utf-8")
                     print(f"{r['id']} saved, {len(text)} characters. Starts: {text[:60]}")
                     continue
-                why = "no article text found"
+                else:
+                    why = "no article text found"
         except (OSError, ValueError) as e:
             why = str(e)
         path.touch(); todo.append((r, why)); print(f"{r['id']} NOT saved: {why}")

@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Tonight's go / no-go test on 15 real articles.
+"""Go / no-go tests on real articles.
 
   python scripts/gate.py --mock    checks the script only: no key, no result
   python scripts/gate.py           the real test
 
-GO needs all three: at least 13 of 15 articles right, both real pairs merged, no wrong merges.
+  python scripts/gate.py --fresh   the second test, on articles never used to set anything up
+
+First test, GO needs: at least 13 of 15 articles right, both real pairs merged, no wrong merges.
+Fresh test, GO needs: no wrong merges, no real pair marked "separate", at least 6 of 7 real pairs merged.
+Both rules were fixed before the run. Don't change a rule or a label after seeing a result.
 """
 import argparse, csv, itertools, sys
 from pathlib import Path
@@ -14,11 +18,12 @@ from plantwitness.judge import classify, same_event
 from plantwitness.sarvam import ROOT, connect
 
 
-def run(api, rows):
+def run(api, rows, fresh=False):
     print("1. Is it a workplace accident?")
     right = 0
     results = []
-    for r in rows:
+    scored = [r for r in rows if r["label"]]
+    for r in scored:
         got = classify(api, r)
         ok = got["kind"] == r["label"]
         right += ok
@@ -28,12 +33,13 @@ def run(api, rows):
     print("\n2. Do two reports describe the same accident?")
     acc = [r for r in rows if r["event_id"]]
     pairs = list(itertools.combinations(acc, 2))
-    real = found = wrong = review = 0
+    real = found = wrong = review = split = 0
     for a, b in pairs:
         same = a["event_id"] == b["event_id"]
         got = same_event(api, a, b)
         real += same
         found += same and got["action"] == "merge"
+        split += same and got["action"] == "separate"
         wrong += (not same) and got["action"] == "merge"
         review += got["action"] == "review"
         ok = got["action"] == ("merge" if same else "separate")
@@ -48,10 +54,15 @@ def run(api, rows):
         if a["event_id"] == b["event_id"]:
             print(f"  {a['id']}+{b['id']} ranks {i} of {len(pairs)}")
 
-    need = -(-13 * len(rows) // 15)
-    go = right >= need and found == real and wrong == 0
-    print(f"\nArticles right : {right}/{len(rows)} (need {need})")
-    print(f"Real pairs merged : {found}/{real} (need all)")
+    if fresh:
+        need, need_pairs = 0, real - 1
+        go = wrong == 0 and split == 0 and found >= need_pairs
+    else:
+        need, need_pairs = -(-13 * len(scored) // 15), real
+        go = right >= need and found == real and wrong == 0
+    print(f"\nArticles right : {right}/{len(scored)}" + (" (information only)" if fresh else f" (need {need})"))
+    print(f"Real pairs merged : {found}/{real} (need {need_pairs})")
+    print(f"Real pairs marked separate : {split}" + (" (need 0)" if fresh else ""))
     print(f"Wrong merges : {wrong} (need 0)")
     print(f"Pairs sent to a person : {review}/{len(pairs)}")
     return go, results
@@ -61,8 +72,9 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Hindi and Tamil on a Windows terminal
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mock", action="store_true")
+    ap.add_argument("--fresh", action="store_true", help="use data/fresh.csv")
     a = ap.parse_args()
-    rows = articles.load(need_text=not a.mock)
+    rows = articles.load(not a.mock, "data/fresh.csv" if a.fresh else "data/articles.csv")
     if a.mock:
         from tests.fake import fake_api
         for r in rows:
@@ -71,13 +83,14 @@ def main():
         print("*** MOCK RUN: checks the script only. These numbers are not a result. ***\n")
     else:
         api = connect()
-    go, results = run(api, rows)
+    go, results = run(api, rows, a.fresh)
     print("\nRESULT:", "MOCK, ignore" if a.mock else "GO" if go else "NO-GO")
     if not a.mock:
         (ROOT / "out").mkdir(exist_ok=True)
-        with open(ROOT / "out/gate.csv", "w", encoding="utf-8", newline="") as f:
+        name = "gate_fresh.csv" if a.fresh else "gate.csv"
+        with open(ROOT / "out" / name, "w", encoding="utf-8", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(results[0])); w.writeheader(); w.writerows(results)
-        print("Saved out/gate.csv")
+        print(f"Saved out/{name}")
 
 
 if __name__ == "__main__":

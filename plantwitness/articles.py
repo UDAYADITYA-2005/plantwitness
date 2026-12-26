@@ -2,8 +2,8 @@ import csv
 from .sarvam import ROOT
 
 
-def load(need_text=True):
-    with open(ROOT / "data/articles.csv", encoding="utf-8", newline="") as f:
+def load(need_text=True, file="data/articles.csv"):
+    with open(ROOT / file, encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     missing = []
     for r in rows:
@@ -17,3 +17,18 @@ def load(need_text=True):
             print(f"  articles/{r['id']}.txt   {r['url']}")
         raise SystemExit(1)
     return rows
+
+
+def person_decisions(file="data/decisions.csv"):
+    """Matches a person has settled: {frozenset of two article ids: True if they are the same accident}."""
+    p = ROOT / file
+    if not p.exists():
+        return {}
+    out = {}
+    with open(p, encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            answer = r["same"].strip().lower()
+            if answer not in ("yes", "no"):
+                raise SystemExit(f"{file}: 'same' must be yes or no, not '{r['same']}' for {r['a']} and {r['b']}")
+            out[frozenset((r["a"].strip(), r["b"].strip()))] = answer == "yes"
+    return out

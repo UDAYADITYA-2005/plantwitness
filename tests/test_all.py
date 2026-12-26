@@ -36,6 +36,29 @@ def test_gate_passes_and_fails(rows):
     assert not gate.run(fake_api(rows, flip_pair=(("a01", "a07"),)), rows)[0]
 
 
+def test_fresh_rule():
+    rs = articles.load(False, "data/fresh.csv")
+    for r in rs:
+        r["text"] = f"placeholder {r['id']} " * 20
+    assert not {r["url"] for r in rs} & {r["url"] for r in articles.load(False)}
+    assert gate.run(fake_api(rs), rs, fresh=True)[0]
+    assert not gate.run(fake_api(rs, flip_pair=(("b01", "b02"),)), rs, fresh=True)[0]    # real pair marked separate
+    assert not gate.run(fake_api(rs, flip_pair=(("b01", "b06"),)), rs, fresh=True)[0]    # wrong merge
+
+
+def test_a_person_settles_only_unsure_pairs(rows, monkeypatch):
+    pair = frozenset(("a01", "a02"))
+    real = build_register.same_event
+    monkeypatch.setattr(build_register, "same_event", lambda api, a, b: {"p": 0.75, "action": "review"} if {a["id"], b["id"]} == pair else real(api, a, b))
+    waiting = build_register.build(fake_api(rows), rows)
+    assert len(waiting["accidents"]) == 9 and len(waiting["needs_a_person"]) == 1
+    yes = build_register.build(fake_api(rows), rows, decided={pair: True})
+    assert len(yes["accidents"]) == 8 and not yes["needs_a_person"]
+    assert {"probability": 0.75, "decided_by": "person"} in [m for a in yes["accidents"] for m in a["matches"]]
+    no = build_register.build(fake_api(rows), rows, decided={pair: False, frozenset(("a03", "a04")): False})
+    assert len(no["accidents"]) == 9 and not no["needs_a_person"]    # Prism was sure about a03 and a04, so that stands
+
+
 def test_unsure_pairs_go_to_a_person():
     assert [decide_same(p) for p in (0.8, 0.79, 0.21, 0.2)] == ["merge", "review", "review", "separate"]
 

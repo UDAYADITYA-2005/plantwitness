@@ -45,7 +45,7 @@ def check(field, got, text):
     """Returns (value, quote, what is wrong). No value and nothing wrong means the article does not say."""
     got = got if isinstance(got, dict) else {}
     value, quote = squash(str(got.get("value") or "")), squash(str(got.get("evidence") or ""))
-    if value.lower() in MISSING:
+    if value.lower() in MISSING or (field == "injuries" and value == "0" and not quote):
         return "", "", None
     if field in COUNTS and not value.isdecimal():
         return value, quote, "not a number"
@@ -72,6 +72,8 @@ def extract(api, article):
                 checked[k] = second
     facts, quotes, dropped = {}, {}, {}
     for k, (value, quote, wrong) in checked.items():
+        if k == "injuries" and wrong == "not a number" and not quote:
+            continue        # still no number and no quote: the article does not mention injuries
         if wrong:
             dropped[k] = {"value": value, "quote": quote, "reason": wrong}
         elif value:

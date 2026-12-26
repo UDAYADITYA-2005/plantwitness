@@ -59,3 +59,14 @@ def test_quotes_stay_out_of_the_register():
 def test_two_papers_factory_name_stays_disputed():
     r = merge_reports([rep("Amar Ujala", factory_name="Northgate Sariya Factory"), rep("Bhaskar Digital", factory_name="Blue River Sariya Factory")])
     assert r["facts"]["factory_name"]["status"] == "disputed" and not r["show_factory_name"]
+
+
+def test_no_injuries_mentioned_is_not_a_dropped_fact():
+    text = "फैक्टरी में हादसा, तीन घायल। कोई घायल नहीं"
+    for blank in (said("", ""), said("0", "")):
+        assert extract(Replies({"injuries": blank}), art(text)) == ({}, {}, {})
+    broken = {"injuries": said("evidence", "")}
+    assert extract(Replies(broken, broken), art(text)) == ({}, {}, {})
+    invented = {"injuries": said("3", "")}
+    assert list(extract(Replies(invented, invented), art(text))[2]) == ["injuries"]
+    assert extract(Replies({"injuries": said("0", "कोई घायल नहीं")}), art(text))[0] == {"injuries": "0"}

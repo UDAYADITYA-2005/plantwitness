@@ -380,3 +380,10 @@ def test_readings_may_agree_on_deaths_when_only_one_quote_is_good():
         assert extract(Replies({"deaths": good}, {"deaths": other}, {}), art(text))[1] == {"deaths": "मजदूर की मौत"}
         assert not extract(Replies({"deaths": other}), art(text))[0]            # no reading has a real quote: still dropped
     assert not extract(Replies({"deaths": good}, {"deaths": said("2", "not in the article")}, {}), art(text))[0]
+
+
+def test_agreed_deaths_without_a_good_quote_get_one_more_reading():
+    text = "ग्राम रामपुर निवासी मजदूर की मौत हो गई"
+    home = {"deaths": said("1", text)}
+    assert extract(Replies(home, extra={"deaths": said("1", "मजदूर की मौत")}), art(text))[1] == {"deaths": "मजदूर की मौत"}
+    assert not extract(Replies(home, extra={"deaths": said("2", "मजदूर की मौत")}), art(text))[0]

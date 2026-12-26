@@ -342,7 +342,7 @@ def extract(api, article):
     if not readings:
         raise BadReply("no reading gave usable JSON")
     voted = {k: vote(k, [r[k] for r in readings]) for k in FIELDS}
-    for k in [k for k in FIELDS if voted[k][2] == DISAGREE]:      # one reading found it: read once more for that alone
+    for k in [k for k in FIELDS if voted[k][2] == DISAGREE or (k == "deaths" and voted[k][2])]:      # one reading found it: read once more for that alone
         more = read(api, user, text, article["published"], [k])
         again = vote(k, [r[k] for r in [*readings, more] if r])
         if not again[2]:

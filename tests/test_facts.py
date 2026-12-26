@@ -70,3 +70,16 @@ def test_no_injuries_mentioned_is_not_a_dropped_fact():
     invented = {"injuries": said("3", "")}
     assert list(extract(Replies(invented, invented), art(text))[2]) == ["injuries"]
     assert extract(Replies({"injuries": said("0", "कोई घायल नहीं")}), art(text))[0] == {"injuries": "0"}
+
+
+def test_values_are_written_in_english_letters():
+    text = "महेवागंज की फैक्टरी में हादसा"
+    api = Replies({"town": said("महेवागंज", "महेवागंज"), "site_type": said("factory", "फैक्टरी")}, {"town": "Mahewaganj"})
+    facts, quotes, dropped = extract(api, art(text))
+    assert facts == {"town": "Mahewaganj", "site_type": "factory"} and quotes["town"] == "महेवागंज" and not dropped
+    assert api.asked[1] == ["town"]
+    town = merge_reports([rep("A", town="Mahewaganj"), rep("B", town=facts["town"])])["facts"]["town"]
+    assert town["status"] == "agreed"
+    for bad in ({"town": "महेwaganj"}, {}, BadReply("x")):
+        facts, quotes, dropped = extract(Replies({"town": said("महेवागंज", "महेवागंज")}, bad), art(text))
+        assert not facts and not quotes and dropped["town"]["reason"] == "not in English letters"

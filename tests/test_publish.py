@@ -1,0 +1,191 @@
+"""What reaches the public register, and what never may. All accidents here are placeholders."""
+import csv
+import json
+import re
+import subprocess
+import sys
+from fnmatch import fnmatch
+
+import pytest
+
+from tests.test_all import ROOT      # first: it puts scripts/ on the path
+import publish
+
+ROWS = [{"id": "x1", "url": "https://a.example/one", "publisher": "Paper A", "published": "2026-12-20"},
+        {"id": "x2", "url": "https://b.example/two", "publisher": "Paper B", "published": "2026-12-21"},
+        {"id": "x3", "url": "https://c.example/three", "publisher": "Paper C", "published": "2026-12-24"}]
+
+
+def fact(status, *said):
+    return {"status": status, "said": [{"value": v, "publisher": p} for v, p in said]}
+
+
+def accident(*ids, **facts):
+    rows = [r for r in ROWS if r["id"] in ids]
+    return {"sources": [{"publisher": r["publisher"], "url": r["url"]} for r in rows], "facts": facts,
+            "show_factory_name": False, "matches": [], "dropped_without_evidence": []}
+
+
+def two(**more):
+    return accident("x1", "x2", **{"accident_date": fact("agreed", ("2026-12-19", "Paper A"), ("2026-12-19", "Paper B")),
+                                   "deaths": fact("disputed", ("1", "Paper A"), ("2", "Paper B")),
+                                   "town": fact("consistent", ("Placeholdertown", "Paper A"), ("Placeholdercity", "Paper B")), **more})
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    """A copy of the project's folders with one register, and a way to run the script on it."""
+    for d in ("out", "data"):
+        (tmp_path / d).mkdir()
+    for f in ("articles.csv", "fresh.csv"):
+        with open(tmp_path / "data" / f, "w", encoding="utf-8", newline="") as out:
+            w = csv.DictWriter(out, list(ROWS[0])); w.writeheader(); w.writerows(ROWS if f == "articles.csv" else [])
+    monkeypatch.setattr(publish, "ROOT", tmp_path)
+    monkeypatch.setattr(publish.articles, "ROOT", tmp_path)
+
+    class Site:
+        review = tmp_path / "data" / "review.csv"
+
+        def build(self, *accidents):
+            for f, some in (("register", accidents), ("register_fresh", ())):
+                (tmp_path / "out" / f"{f}.json").write_text(json.dumps({"accidents": some, "needs_a_person": []}), encoding="utf-8")
+
+        def run(self):
+            publish.main()
+            return json.loads((tmp_path / "accidents.json").read_text(encoding="utf-8"))
+
+        def rows(self):
+            with open(self.review, encoding="utf-8-sig", newline="") as f:
+                return list(csv.DictReader(f))
+
+        def edit(self, i=0, **change):
+            rows = self.rows()
+            rows[i].update(change)
+            with open(self.review, "w", encoding="utf-8-sig", newline="") as f:      # Excel saves it with a mark at the start
+                w = csv.DictWriter(f, list(rows[0])); w.writeheader(); w.writerows(rows)
+    return Site()
+
+
+def test_everything_starts_on_hold(site):
+    site.build(two(), accident("x3", deaths=fact("one source", ("1", "Paper C"))))
+    assert site.run() == []
+    assert [(r["articles"], r["decision"], r["hide"], r["reason"]) for r in site.rows()] == [("x1 x2", "hold", "", ""), ("x3", "hold", "", "")]
+
+
+def test_only_approved_accidents_are_published_newest_first(site):
+    late = accident("x3", accident_date=fact("one source", ("2026-12-23", "Paper C")))
+    site.build(two(), late)
+    site.run(); site.edit(0, decision="Approve ")
+    assert [len(a["sources"]) for a in site.run()] == [2]
+    site.edit(1, decision="approve")
+    assert [len(a["sources"]) for a in site.run()] == [1, 2]
+    site.edit(1, decision="hold", reason="wrong")
+    assert [len(a["sources"]) for a in site.run()] == [2] and site.rows()[1]["reason"] == "wrong"
+
+
+def test_an_accident_with_no_date_is_placed_by_its_first_report(site):
+    site.build(two(accident_date=fact("agreed", ("2026-12-22", "Paper A"), ("2026-12-22", "Paper B"))), accident("x3", deaths=fact("one source", ("1", "Paper C"))))
+    site.run(); site.edit(0, decision="approve"); site.edit(1, decision="approve")
+    out = site.run()
+    assert [a["first_report"] for a in out] == ["2026-12-24", "2026-12-20"] and "accident_date" not in out[0]["facts"]
+
+
+@pytest.mark.parametrize("change", [
+    {"deaths": fact("disputed", ("1", "Paper A"), ("3", "Paper B"))}, {"district": fact("one source", ("Placeholder", "Paper A"))},
+    {"near_town": fact("as reported", ("Somewhere", "Paper A"))}, {"deaths": fact("agreed", ("1", "Paper A"), ("2", "Paper B"))}])
+def test_a_rebuild_that_changes_facts_puts_it_back_on_hold(site, change, capsys):
+    site.build(two()); site.run(); site.edit(decision="approve", hide="town", reason="wrong town")
+    assert len(site.run()) == 1
+    site.build(two())
+    assert len(site.run()) == 1                 # the same facts again: still approved
+    site.build(two(**change))
+    assert site.run() == [] and "x1 x2" in capsys.readouterr().out
+    row = site.rows()[0]
+    assert row["decision"] == "hold" and (row["hide"], row["reason"]) == ("town", "wrong town")      # your notes are kept
+    assert site.run() == []                     # and running it twice does not approve it
+
+
+def test_new_reports_make_it_a_new_accident_on_hold(site):
+    site.build(two()); site.run(); site.edit(decision="approve"); site.run()
+    site.build(accident("x1", "x2", "x3", **two()["facts"]))
+    assert site.run() == [] and [r["articles"] for r in site.rows()] == ["x1 x2 x3"]
+
+
+def test_statuses_and_hidden_facts(site):
+    site.build(two()); site.run(); site.edit(decision="approve")
+    facts = site.run()[0]["facts"]
+    assert {k: v["status"] for k, v in facts.items()} == {"accident_date": "agree", "deaths": "differ", "town": "agree"}
+    assert facts["deaths"]["said"] == [{"value": "1", "publisher": "Paper A"}, {"value": "2", "publisher": "Paper B"}]
+    site.edit(hide="town deaths", reason="both wrong")
+    assert list(site.run()[0]["facts"]) == ["accident_date"]
+
+
+@pytest.mark.parametrize("change", [{"decision": "yes"}, {"decision": ""}, {"hide": "twon", "reason": "x"}, {"hide": "town"}])
+def test_a_mistake_in_the_review_file_stops_everything(site, change):
+    site.build(two()); site.run(); site.edit(decision="approve"); before = site.run()
+    site.edit(**change); text = site.review.read_bytes()
+    with pytest.raises(SystemExit, match="x1 x2"):
+        site.run()
+    assert site.review.read_bytes() == text and json.loads((publish.ROOT / "accidents.json").read_text()) == before
+
+
+def test_a_review_file_without_its_columns_stops_everything(site):
+    site.build(two()); site.run()
+    site.review.write_text("articles;decision;hide;reason;fingerprint\nx1 x2;approve;;;f1\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="columns"):
+        site.run()
+
+
+def test_a_missing_register_does_not_wipe_the_review(site):
+    site.build(two()); site.run(); site.edit(decision="approve")
+    (publish.ROOT / "out" / "register_fresh.json").unlink()
+    with pytest.raises(SystemExit, match="register_fresh"):
+        site.run()
+    assert site.rows()[0]["decision"] == "approve"
+
+
+def test_nothing_private_is_published(site):
+    site.build(two(factory_name=fact("disputed", ("Alphaworks Steel", "Paper A"), ("Betaworks", "Paper B")), near_town=fact("as reported", ("Nearbytown", "Paper A")),
+                   cause=fact("as reported", ("a wall fell", "Paper A")), site_type=fact("as reported", ("brick kiln", "Paper A")),
+                   surprise=fact("agreed", ("a new field", "Paper A"))) | {"quotes": "a quote", "people": "a name"})
+    site.run(); site.edit(decision="approve")
+    out = site.run()
+    text = json.dumps(out)
+    assert out[0]["factory_names_differ"] is True
+    for word in ("Alphaworks", "Betaworks", "Nearbytown", "wall", "kiln", "surprise", "new field", "quote", "a name", "near_town", "cause", "site_type"):
+        assert word not in text, word
+    site.edit(hide="factory_name", reason="not sure")
+    assert "factory_names_differ" not in site.run()[0]
+
+
+@pytest.mark.parametrize("status", ["agreed", "one source"])
+def test_factory_names_that_do_not_differ_are_not_mentioned(site, status):
+    site.build(two(factory_name=fact(status, ("Alphaworks", "Paper A")))); site.run(); site.edit(decision="approve")
+    assert "actory" not in json.dumps(site.run())
+
+
+def test_a_factory_name_inside_a_place_is_refused(site):
+    site.build(two(factory_name=fact("one source", ("Placeholdertown Steel", "Paper A")))); site.run(); site.edit(decision="approve")
+    with pytest.raises(SystemExit, match="town"):
+        site.run()
+    site.edit(hide="town", reason="it is the factory")
+    assert len(site.run()) == 1
+
+
+@pytest.mark.parametrize("url, name, kept", [
+    ("https://a.example/town-shyam-steel-factory-gas-leak", "Sham steel", False), ("https://a.example/worker-dies-at-alpha-beta-mill", "Alpha Beta Mills", False),
+    ("https://a.example/worker-dies-at-a-steel-factory", "Sham Steel", True), ("https://a.example/alpha-pradesh/worker-dies", "Alpha Beta", True)])
+def test_a_link_that_spells_out_a_factory_name_is_left_out(url, name, kept):
+    assert publish.names_factory(url, [name]) != kept
+
+
+def test_the_real_files_keep_to_the_rules():
+    allowed = {"first_report", "facts", "sources", "factory_names_differ", "accident_date", "town", "district", "deaths", "status", "said", "value", "publisher", "published", "url"}
+
+    def keys(x):
+        return set(x) | {k for v in x.values() for k in keys(v)} if isinstance(x, dict) else {k for v in x for k in keys(v)} if isinstance(x, list) else set()
+    live = json.loads((ROOT / "accidents.json").read_text(encoding="utf-8"))
+    assert keys(live) <= allowed and all(s["url"] is None or s["url"].startswith("https://") for a in live for s in a["sources"])
+    with open(ROOT / "data/review.csv", encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 13 and sum(r["decision"].strip().lower() == "approve" for r in rows) == len(live)

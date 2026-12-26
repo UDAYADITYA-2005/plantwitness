@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+articles/
+out/
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+.next/

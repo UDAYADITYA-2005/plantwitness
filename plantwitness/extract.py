@@ -117,6 +117,56 @@ def named(name, quote):
     return (name[:-2] if tamil else name).lower() in quote.lower()
 
 
+# These are matched against plain(), so they are spelled without the dot below a letter.
+PEOPLE_WORDS = (r"मजदूर|श्रमिक|कामगार|कर्मचारी|कर्मचारि|कर्मी|कारीगर|व्यक्ति|लोग|महिला|युवक|आदमी|(?:workers?|labou?rers?|employees?|persons?|people|m[ae]n|wom[ae]n)\b|"
+                r"தொழிலாள|பணியாள|ஊழியர்|பேர்|நபர்|பெண்|শ্রমিক|মজুর|কর্মী|কর্মচারী|ব্যক্তি|মানুষ|লোক|মহিলা|জন|મજૂર|મજુર|શ્રમિક|કામદાર|કર્મચારી|વ્યક્તિ|લોક|જણ|મહિલા")
+HURT = r"घायल|जख्मी|injur|wounded|hurt|காய|আহত|জখম|ઘાયલ|ઈજા|ઇજા"
+MORE = {"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "dozen", "सौ", "दर्जन"}      # a number, but not one we can read
+AGE_BEFORE = r"(?:उम्र|आयु|\baged?|வயது|বযস|ઉંમર)\S*\s*[:(-]?\s*(?:[^\s\d,.;।]+\s+)?$"
+NOT_A_COUNT = (r"[\s-]*(?:वर्ष|साल|years?\b|yrs?\b|வயது|ஆண்டு|বছর|বর্ষ|વર્ષ|"                                       # an age
+               r"बजे|बजकर|घंट|मिनट|[ap]\.?m\b|o.clock|hours?\b|hrs?\b|minutes?\b|மணி|நிமிட|টা|টে(?!\S)|বাজে|ঘণ্ট|ঘন্ট|মিনিট|વાગ|કલાક|મિનિટ|"      # a time
+               r"दिन|महीन|तारीख|days?\b|months?\b|(?:st|nd|rd|th)\b|நாள|நாட்|தேதி|மாத|দিন|মাস|তারিখ|শে(?!\S)|દિવસ|મહિન|તારીખ)")               # a date
+
+
+def numbers_in(s):
+    """Every number in plain text as (value, start, end). The value is 0 for a number word with an ending or one we can't read."""
+    for m in re.finditer(r"\d+|[^\s\d,.;:।()\[\]'\"‘’“”–—/-]+", s):
+        n = int(m[0]) if m[0].isdecimal() else next((i for i, line in enumerate(NUMBERS, 1) if m[0] in plain(line).split()), None)
+        if n is not None or m[0] in MORE or place_in(NUMBERS, m[0]) is not None:
+            yield n or 0, m.start(), m.end()
+
+
+def spaced(s):
+    """Plain text, with a space before the Bengali and Gujarati word for people that is written onto a number."""
+    return re.sub(r"(?<=\S)(?=জন|જણ)", " ", plain(s))
+
+
+def people_counted(phrase):
+    """The number in a phrase such as "two workers died", or None unless it is the only one and people come right after it."""
+    phrase = spaced(phrase)
+    found = list(numbers_in(phrase))
+    if len(found) == 1 and found[0][0] and not re.search(HURT, phrase) and re.match(r"\s+(?:" + PEOPLE_WORDS + ")", phrase[found[0][2]:]):
+        return str(found[0][0])
+
+
+def not_a_count(number, s):
+    """True if the text uses this number, but only ever as an age, a date or a time. None if it does not use it."""
+    s = spaced(s)
+    uses = [(s[:a], s[b:]) for n, a, b in numbers_in(s) if n == number]
+
+    def other(before, after):
+        if re.search(AGE_BEFORE, before) or re.match(r"[:.-]\d", after) or re.search(r"\d[:.-]$", before):
+            return True
+        if re.match(r"\s*(?:" + PEOPLE_WORDS + ")", after):
+            return False
+        last, following = before.split()[-2:], re.match(r"\s*(" + WORD + ")", after)
+        month = (following and place_in(MONTHS, following[1]) is not None) or (
+            last and place_in(MONTHS, last[-1]) is not None and not (len(last) == 2 and re.match(r"\d", last[0])))
+        alone = re.search(r"[,(]\s*$", before) and re.match(r"\s*[,)]", after)       # a worker, 55, died
+        return bool(month or alone or 1900 <= number <= 2100 or re.match(NOT_A_COUNT, after))
+    return all(other(*u) for u in uses) if uses else None
+
+
 def check(field, got, text):
     """Returns (value, quote, what is wrong). No value and nothing wrong means the article does not say."""
     got = got if isinstance(got, dict) else {}
@@ -130,7 +180,13 @@ def check(field, got, text):
     if field == "deaths":
         value = next((str(i) for i, line in enumerate(NUMBERS, 1) if value.lower() in line.split()), value)
     if field == "deaths" and not value.isdecimal():
+        value = people_counted(value) or value
+    if field == "deaths" and not value.isdecimal():
         return value, quote, "not a number"
+    if field == "deaths":
+        wrong = not_a_count(int(value), quote)
+        if wrong or (wrong is None and int(value) != 1 and not_a_count(int(value), text)):      # "a worker died" is 1 without saying so
+            return value, quote, "an age, a date or a time, not a count"
     if not quote or quote not in text:
         return value, quote, "quote is not in the article"
     if field == "accident_date" and all(re.search(WEDDING, lead + quote, re.I) for lead in leads(quote, text)):

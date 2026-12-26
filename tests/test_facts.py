@@ -406,3 +406,50 @@ def test_a_quote_matches_however_its_letters_are_stored(i, start, quote, article
 def test_a_name_is_masked_however_its_letters_are_stored(i, name, rest, article, model):
     text, people = f"{name.format(article[i])} {rest}", [name.format(model[i])]
     assert extract(Replies({"deaths": said("1", text)}, people=(people, people)), art(text))[1] == {"deaths": f"[…] {rest}"}
+
+
+def deaths(value, quote, before=""):
+    return extract(Replies({"deaths": said(value, quote)}), art(before + quote))[0].get("deaths")
+
+
+@pytest.mark.parametrize("phrase, number", [
+    ("एक श्रमिक की मौत", "1"), ("दो मजदूरों की मौत", "2"), ("3 लोगों की मौत", "3"), ("55 कामगारों की मौत", "55"),
+    ("এক শ্রমিকের মৃত্যু হয়েছে", "1"), ("একজন শ্রমিকের মৃত্যু", "1"), ("দুই ব্যক্তির মৃত্যু", "2"), ("২ জনের মৃত্যু", "2"),
+    ("two workers died", "2"), ("one person died", "1"), ("இரண்டு தொழிலாளர்கள் பலி", "2"), ("3 பேர் பலி", "3"),
+    ("બે મજૂરોના મોત", "2"), ("એક વ્યક્તિનું મોત", "1")])
+def test_a_phrase_gives_its_number_when_people_come_right_after(phrase, number):
+    assert deaths(phrase, phrase) == number
+
+
+@pytest.mark.parametrize("phrase", [
+    "55 वर्षीय कामगार की मौत", "एक की मौत, दो घायल", "एक मजदूर की मौत, दो घायल", "मजदूर की मौत", "एक साल बाद मजदूर की मौत",
+    "twenty one workers died", "one 55-year-old worker died", "একজনের মৃত্যু, দুই শ্রমিক আহত", "৫৫ বছরের শ্রমিকের মৃত্যু",
+    "55 வயது தொழிலாளி பலி", "ஒருவர் பலி, 2 பேர் காயம்", "55 વર્ષીય કામદારનું મોત"])
+def test_a_phrase_with_another_kind_of_number_gives_nothing(phrase):
+    assert deaths(phrase, phrase) is None
+
+
+def test_the_number_of_people_hurt_is_not_the_deaths():
+    assert deaths("दो मजदूर घायल", "हादसे में मौत, दो मजदूर घायल") is None
+
+
+@pytest.mark.parametrize("value, quote", [
+    ("55", "55 वर्षीय कामगार की मौत"), ("55", "उम्र करीब 55 साल, मौत"), ("55", "a worker, 55, died"), ("55", "worker aged 55 died"), ("55", "55-year-old worker died"),
+    ("55", "55 வயது தொழிலாளி பலி"), ("55", "৫৫ বছর বয়সী শ্রমিকের মৃত্যু"), ("55", "55 વર્ષીય કામદારનું મોત"),
+    ("25", "25 दिसंबर को मजदूर की मौत"), ("25", "worker died on December 25"), ("25", "25 டிசம்பர் தொழிலாளி பலி"), ("25", "২৫ ডিসেম্বর শ্রমিকের মৃত্যু"), ("25", "25 ડિસેમ્બરે કામદારનું મોત"),
+    ("2026", "2026 में मजदूर की मौत"), ("10", "सुबह 10 बजे मजदूर की मौत"), ("10", "worker died at 10:30"), ("10", "worker died at 10 am"),
+    ("10", "காலை 10 மணிக்கு தொழிலாளி பலி"), ("10", "সকাল ১০টায় শ্রমিকের মৃত্যু"), ("10", "સવારે 10 વાગ્યે કામદારનું મોત"), ("दो", "दो बजे मजदूर की मौत"),
+    ("55", "শ্রমিকের বয়স ৫৫। তাঁর মৃত্যু"), ("55", "বয়সটা প্রায় ৫৫। শ্রমিকের মৃত্যু"), ("55", "ઉંમરમાં 55. કામદારનું મોત"), ("5", "বিকেল ৫টে নাগাদ শ্রমিকের মৃত্যু"), ("25", "২৫শে শ্রমিকের মৃত্যু")])
+def test_an_age_date_or_time_is_never_the_deaths(value, quote):
+    assert deaths(value, quote) is None
+
+
+def test_an_age_outside_the_quote_is_not_the_deaths_either():
+    assert deaths("55", "कामगार की मौत", "55 वर्षीय मजदूर घायल। ") is None
+
+
+@pytest.mark.parametrize("value, quote", [
+    ("1", "55 वर्षीय मजदूर की मौत"), ("1", "a worker, 55, died"), ("2", "25 दिसंबर को 2 मजदूरों की मौत"), ("2", "On 25 December 2 workers died"),
+    ("2", "2 बजे 2 मजदूरों की मौत"), ("1", "एक मजदूर की मौत")])
+def test_a_real_count_beside_an_age_date_or_time_is_kept(value, quote):
+    assert deaths(value, quote) == value

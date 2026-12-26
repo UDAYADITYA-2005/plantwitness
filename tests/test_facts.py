@@ -13,12 +13,17 @@ from tests.fake import fake_api
 
 class Replies:
     """Stands in for the model. Each reading of the article gets the next reply; the last one repeats."""
-    def __init__(self, *readings, english=None, extra=None):
+    def __init__(self, *readings, english=None, extra=None, people=([], [])):
         self.readings, self.english, self.extra, self.lock = list(readings), english, extra, threading.Lock()
-        self.asked, self.prompts = [], []
+        self.asked, self.prompts, self.people = [], [], list(people)
 
     def chat_json(self, system, user, schema):
         with self.lock:
+            if schema["required"] == ["people"]:
+                r = self.people.pop(0)
+                if isinstance(r, Exception):
+                    raise r
+                return {"people": r}
             self.asked.append(schema["required"])
             self.prompts.append(system + user)
             if "accident_date" in schema["required"]:
@@ -256,7 +261,7 @@ def test_readings_agree_on_what_was_said_not_how():
 def test_first_prompt_points_to_the_day_words():
     api = Replies({})
     extract(api, art("फैक्टरी में मंगलवार की रात हादसा हुआ। वह घर से निकला था"))
-    assert len(api.asked) == 3 and all("day words: मंगलवार की रात हादसा हुआ" in p for p in api.prompts)
+    assert len(api.asked) == 3 and all("day words:\n- फैक्टरी में मंगलवार की रात हादसा हुआ" in p for p in api.prompts)
     api = Replies({})
     extract(api, art("फैक्टरी से निकला, हादसा हुआ"))
     assert not any("day words" in p for p in api.prompts)      # a06 gives no day
@@ -267,7 +272,7 @@ def test_calls_are_counted():
     rows[0]["text"] = "placeholder a01 " * 20
     api = fake_api(rows)
     extract(api, rows[0])
-    assert len(api.calls) == 3
+    assert len(api.calls) == 5       # three readings, and two lists of names to remove
 
 
 def test_a_fact_only_one_reading_found_gets_one_more_reading():
@@ -275,7 +280,7 @@ def test_a_fact_only_one_reading_found_gets_one_more_reading():
     one = {"deaths": said("1", "एक श्रमिक की मौत")}
     api = Replies(one, {}, {}, extra={"deaths": said("1", "श्रमिक की मौत")})
     assert extract(api, art(text))[0] == {"deaths": "1"} and len(api.asked) == 4
-    for extra in (said("2", "श्रमिक की मौत"), said("1", "not there"), said("", "")):      # it must agree with the first
+    for extra in (said("2", "श्रमिक की मौत"), said("", "")):      # it must agree with the first
         assert not extract(Replies(one, {}, {}, extra={"deaths": extra}), art(text))[0]
     api = Replies({}, extra=one)
     assert extract(api, art(text)) == ({}, {}, {}) and len(api.asked) == 3               # nobody saw it: not asked
@@ -294,11 +299,6 @@ def test_a_factory_is_not_a_town():
         assert extract(Replies({field: said("अल्फा स्टील फैक्टरी", text)}), art(text))[2][field]["reason"] == "a factory, not a place"
 
 
-def test_month_phrases_keep_their_day_number():
-    from plantwitness.extract import day_phrases
-    assert day_phrases("शादी 11 दिसंबर को हुई। मई में नहीं") == ["11 दिसंबर को हुई"]
-
-
 def test_site_type_in_two_languages_agrees_by_its_quote():
     text = "निर्माण कार्य के दौरान"
     a, b = {"site_type": said("निर्माण कार्य", text)}, {"site_type": said("in a construction site", text)}
@@ -307,25 +307,33 @@ def test_site_type_in_two_languages_agrees_by_its_quote():
 
 def test_no_name_is_left_in_a_saved_quote():
     text = "21 वर्षीय राम कुमार की मौत। फैक्टरी में मशीन गिरी"
-    reply = {"deaths": said("1", "राम कुमार की मौत"), "cause": said("machine fell", "मशीन गिरी")}
-    named = {**reply, "people": ["राम कुमार"]}
-    assert extract(Replies(named), art(text))[1] == {"deaths": "[…] की मौत", "cause": "मशीन गिरी"}
-    # the readings differ on who is in the quote, so masking can't be trusted and the quote is not saved
-    facts, quotes, _ = extract(Replies(named, named, reply), art(text))
+    reply, ram = {"deaths": said("1", "राम कुमार की मौत"), "cause": said("machine fell", "मशीन गिरी")}, ["राम कुमार"]
+    assert extract(Replies(reply, people=(ram, ram)), art(text))[1] == {"deaths": "[…] की मौत", "cause": "मशीन गिरी"}
+    # the two lists differ on who is in the quote, so masking can't be trusted and the quote is not saved
+    facts, quotes, _ = extract(Replies(reply, people=(ram, [])), art(text))
     assert facts["deaths"] == "1" and quotes == {"deaths": None, "cause": "मशीन गिरी"}
-    assert extract(Replies(named, BadReply("x"), BadReply("x")), art(text))[2]["deaths"]["quote"] is None    # one reading can't check itself
+    assert extract(Replies(reply, people=(ram, BadReply("x"))), art(text))[1] == {"deaths": None, "cause": None}
     text = "தொழிலாளி ராம்குமாரை மீட்டனர், உயிரிழந்தார்"
-    tamil = {"deaths": said("1", text), "people": ["ராம்குமார்"]}
-    assert extract(Replies(tamil), art(text))[1] == {"deaths": "தொழிலாளி […] மீட்டனர், உயிரிழந்தார்"}
+    tamil = Replies({"deaths": said("1", text)}, people=(["ராம்குமார்"], ["ராம்குமார்"]))
+    assert extract(tamil, art(text))[1] == {"deaths": "தொழிலாளி […] மீட்டனர், உயிரிழந்தார்"}
 
 
 def test_no_name_is_left_in_a_dropped_or_free_text_fact():
     text = "राम कुमार मशीन में फंसा"
-    reply = {"cause": said(text, text), "people": ["राम कुमार"]}
-    facts, _, dropped = extract(Replies(reply), art(text))
+    facts, _, dropped = extract(Replies({"cause": said(text, text)}, people=(["राम कुमार"], ["राम कुमार"])), art(text))
     assert not facts and "राम" not in json.dumps(dropped, ensure_ascii=False)
-    facts = extract(Replies({"cause": said("Ram Kumar got caught in a machine", text)}), art(text))[0]
-    assert not facts
+    assert not extract(Replies({"cause": said("Ram Kumar got caught in a machine", text)}), art(text))[0]
+
+
+def test_day_phrases_show_what_the_day_was():
+    from plantwitness.extract import day_phrases
+    assert day_phrases("परिजनों के अनुसार जांच 11 दिसंबर को ही हुई थी। मई में नहीं") == ["परिजनों के अनुसार जांच 11 दिसंबर को ही हुई थी"]
+    assert day_phrases("वह मंगलवार को गया। मंगलवार को हादसा हुआ") == ["वह मंगलवार को गया", "मंगलवार को हादसा हुआ"]
+
+
+def test_an_address_is_not_a_town_name():
+    text = "नदेसर स्थित बड़े होटल के सामने हादसा"
+    assert extract(Replies({"near_town": said("नदेसर स्थित बड़े होटल के सामने", text)}), art(text))[2]["near_town"]["reason"] == "more than a place name"
 
 
 def test_bengali_and_gujarati_reports_are_held_to_the_same_rules():
@@ -347,3 +355,28 @@ def test_fresh_articles_go_to_their_own_files(tmp_path, monkeypatch):
     build_register.main()
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["evidence_fresh_mock.json", "register_fresh_mock.json"]
     assert "b01" in json.loads((tmp_path / "out" / "evidence_fresh_mock.json").read_text(encoding="utf-8"))
+
+
+def test_a_rejected_quote_saves_no_home_and_no_long_text():
+    text = "हादसा हुआ"
+    for quote in ("मृतक की पहचान ग्राम रामपुर निवासी के रूप as हुई", "मौत " + "रामपुर " * 41):
+        dropped = extract(Replies({"deaths": said("1", quote)}), art(text))[2]
+        assert "deaths" in dropped and "रामपुर" not in json.dumps(dropped, ensure_ascii=False)
+
+
+def test_a_wedding_day_is_not_the_accident_day():
+    from plantwitness.extract import day_phrases
+    text = "शुक्रवार को हादसा हुआ। उसकी शादी 11 दिसंबर को ही हुई थी"
+    assert day_phrases(text) == ["शुक्रवार को हादसा हुआ"]
+    for quote in ("शादी 11 दिसंबर को", "11 दिसंबर को ही हुई"):
+        got = extract(Replies({"accident_date": said("11 दिसंबर", quote)}), art(text, "2026-12-26"))
+        assert not got[0] and got[2]["accident_date"]["reason"] == "the day of a wedding, not the accident"
+
+
+def test_readings_may_agree_on_deaths_when_only_one_quote_is_good():
+    text = "ग्राम रामपुर निवासी मजदूर की मौत हो गई"
+    good, home, invented = (said("1", q) for q in ("मजदूर की मौत", text, "not in the article"))
+    for other in (home, invented):
+        assert extract(Replies({"deaths": good}, {"deaths": other}, {}), art(text))[1] == {"deaths": "मजदूर की मौत"}
+        assert not extract(Replies({"deaths": other}), art(text))[0]            # no reading has a real quote: still dropped
+    assert not extract(Replies({"deaths": good}, {"deaths": said("2", "not in the article")}, {}), art(text))[0]

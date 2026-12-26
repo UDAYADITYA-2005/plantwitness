@@ -39,7 +39,7 @@ class Pair(BaseModel):
     b: Report
 
 
-# ponytail: counted in memory, so each Vercel instance has its own count. Use a shared store such as Redis for a true limit.
+# Counted in memory, so each Vercel instance has its own count. Use a shared store such as Redis for a true limit.
 counts, counted_on, lock = {}, None, Lock()
 
 

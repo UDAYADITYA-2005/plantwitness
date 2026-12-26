@@ -16,10 +16,7 @@ FIELDS = {
     "factory_name": "Name of the factory or company, copied in the article's own script. Empty if the article does not name it. Not a general word such as factory or power station.",
     "cause": "What happened, in one short English sentence, as reported.",
     "deaths": "Number of people killed, as digits.",
-    "injuries": "Number of people hurt who survived, as digits. Do not count anyone who died. Empty if the article does not mention survivors who were hurt.",
 }
-
-COUNTS = ("deaths", "injuries")
 
 
 def schema(fields):
@@ -43,7 +40,7 @@ NUMBERS = ["एक one ஒரு ஒருவர்", "दो two இரண்�
            "छह छः six ஆறு", "सात seven ஏழு", "आठ eight எட்டு", "नौ nine ஒன்பது", "दस ten பத்து"]
 HOME = "the home or hospital of someone hurt, not the place of the accident"
 AGAIN = " You read this article once already. Look through it again for this one field. Copy evidence letter for letter. Your last answer was refused: "
-MAX_WORDS = 20
+MAX_WORDS = 40
 KNOWN = {"கோவை": "Coimbatore"}      # short names that spelling by sound gets wrong: this one came out as Goa
 ENGLISH = (
     "Rewrite each value in English letters and return the same keys as JSON. "
@@ -94,11 +91,11 @@ def check(field, got, text):
     """Returns (value, quote, what is wrong). No value and nothing wrong means the article does not say."""
     got = got if isinstance(got, dict) else {}
     value, quote = squash(str(got.get("value") or "")), squash(str(got.get("evidence") or ""))
-    if value.lower() in MISSING or (field == "injuries" and value == "0" and not quote):
+    if value.lower() in MISSING:
         return "", "", None
-    if field in COUNTS:
+    if field == "deaths":
         value = next((str(i) for i, line in enumerate(NUMBERS, 1) if value.lower() in line.split()), value)
-    if field in COUNTS and not value.isdecimal():
+    if field == "deaths" and not value.isdecimal():
         return value, quote, "not a number"
     if not quote or quote not in text:
         return value, quote, "quote is not in the article"
@@ -108,8 +105,6 @@ def check(field, got, text):
         return value, quote, "the quote is too long"
     if field == "deaths" and not re.search(DIED, quote, re.I):
         return value, quote, "the quote does not mention a death"
-    if field == "injuries" and re.search(DIED, quote, re.I):
-        return value, quote, "the quote is about a death, not a survivor who was hurt"
     if field in NAMES and not named(value, quote):
         return value, quote, "the name is not in its quote, in the article's own script"
     if field in ("town", "near_town", "district"):
@@ -227,8 +222,6 @@ def extract(api, article):
         checked["near_town"] = ("", "", None)
     facts, quotes, dropped = {}, {}, {}
     for k, (value, quote, wrong) in checked.items():
-        if k == "injuries" and wrong == "not a number" and not quote:
-            continue        # still no number and no quote: the article does not mention injuries
         if k == "accident_date" and value and not wrong:
             day = work_out_date(quote, article["published"])
             value, wrong = day or value, None if day else "the day is not clear"

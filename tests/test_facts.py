@@ -71,17 +71,6 @@ def test_two_papers_factory_name_stays_disputed():
     assert r["facts"]["factory_name"]["status"] == "disputed" and not r["show_factory_name"]
 
 
-def test_no_injuries_mentioned_is_not_a_dropped_fact():
-    text = "फैक्टरी में हादसा, तीन घायल। कोई घायल नहीं"
-    for blank in (said("", ""), said("0", "")):
-        assert extract(Replies({"injuries": blank}), art(text)) == ({}, {}, {})
-    broken = {"injuries": said("evidence", "")}
-    assert extract(Replies(broken, broken), art(text)) == ({}, {}, {})
-    invented = {"injuries": said("3", "")}
-    assert list(extract(Replies(invented, invented), art(text))[2]) == ["injuries"]
-    assert extract(Replies({"injuries": said("0", "कोई घायल नहीं")}), art(text))[0] == {"injuries": "0"}
-
-
 def test_values_are_written_in_english_letters():
     text = "महेवागंज की फैक्टरी में दीवार गिर गई"
     api = Replies({"town": said("महेवागंज", "महेवागंज की"), "cause": said("दीवार गिर गई", "दीवार गिर गई")}, {"cause": "wall collapsed"})
@@ -106,11 +95,9 @@ def test_a_name_must_itself_be_in_its_quote():
     assert check("town", said("புளியமரத்துப்பாளையம்", tamil), tamil)[2] is None
 
 
-def test_second_try_for_a_missing_day_and_for_a_death_counted_as_an_injury():
-    text = "शुक्रवार को हादसा, एक कामगार की मौत, दो घायल"
-    got = extract(Replies({"injuries": said("1", "एक कामगार की मौत")},
-                          {"accident_date": said("शुक्रवार", "शुक्रवार को")}, {"injuries": said("2", "दो घायल")}), art(text, "2026-12-26"))
-    assert got[0] == {"accident_date": "2026-12-25", "injuries": "2"} and not got[2]
+def test_second_try_for_a_missing_day():
+    got = extract(Replies({}, {"accident_date": said("शुक्रवार", "शुक्रवार को")}), art("शुक्रवार को हादसा", "2026-12-26"))
+    assert got[0] == {"accident_date": "2026-12-25"} and not got[2]
 
 
 def test_a_refused_home_is_not_saved_anywhere():
@@ -199,14 +186,6 @@ def test_names_lose_words_for_village_district_and_near():
     assert facts == {"town": "Bijnor"} and not dropped      # a town is not near itself
 
 
-def test_death_quote_must_speak_of_a_death_and_no_quote_may_run_on():
-    text = "एक गरीब मजदूर की संदिग्ध हालत में मौत हो गई। " + "मजदूर घायल " * 12
-    short = {"deaths": said("1", "एक गरीब मजदूर की")}
-    assert extract(Replies(short, short), art(text))[2]["deaths"]["reason"] == "the quote does not mention a death"
-    long = {"injuries": said("1", ("मजदूर घायल " * 12).strip())}
-    assert extract(Replies(long, long), art(text))[2]["injuries"]["reason"] == "the quote is too long"
-
-
 def test_factory_name_does_not_leak_through_other_facts():
     text = "Accident at Alpha Plywood Factory"
     reply = {"factory_name": said("Alpha Plywood Factory", text), "site_type": said("Alpha Plywood Factory", text), "cause": said("press fell", text)}
@@ -217,9 +196,8 @@ def test_factory_name_does_not_leak_through_other_facts():
 
 
 def test_number_words_count_as_numbers():
-    text = "एक श्रमिक की मौत, दो घायल"
-    facts = extract(Replies({"deaths": said("एक", "एक श्रमिक की मौत"), "injuries": said("दो", "दो घायल")}), art(text))[0]
-    assert facts == {"deaths": "1", "injuries": "2"}
+    text = "दो श्रमिकों की मौत"
+    assert extract(Replies({"deaths": said("दो", text)}), art(text))[0] == {"deaths": "2"}
 
 
 def test_retry_for_a_missing_day_points_to_the_day_words():
@@ -229,3 +207,24 @@ def test_retry_for_a_missing_day_points_to_the_day_words():
     silent = Replies({}, {})
     extract(silent, art("फैक्टरी से निकला, हादसा हुआ"))
     assert ["accident_date"] not in silent.asked        # a06: no day in the article, so nothing to ask
+
+
+def test_death_quote_must_speak_of_a_death():
+    text = "एक गरीब मजदूर की संदिग्ध हालत में मौत हो गई।"
+    short = {"deaths": said("1", "एक गरीब मजदूर की")}
+    assert extract(Replies(short, short), art(text))[2]["deaths"]["reason"] == "the quote does not mention a death"
+
+
+def test_quotes_may_have_forty_words_and_no_more():
+    for words, kept in ((40, True), (41, False)):
+        text = " ".join(["मौत"] + ["हादसा"] * (words - 1))
+        reply = {"deaths": said("1", text)}
+        facts, _, dropped = extract(Replies(reply, reply), art(text))
+        assert facts == ({"deaths": "1"} if kept else {}) and ("deaths" in dropped) != kept
+
+
+def test_injuries_are_left_out_for_now():
+    text = "एक मजदूर की मौत, दो घायल"
+    reply = {"deaths": said("1", "एक मजदूर की मौत"), "injuries": said("2", "दो घायल")}
+    facts, quotes, dropped = extract(Replies(reply), art(text))
+    assert facts == {"deaths": "1"} and "injuries" not in {**quotes, **dropped}

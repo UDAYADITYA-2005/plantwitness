@@ -217,3 +217,7 @@ def test_sarvam_failing_after_the_match(client, monkeypatch, capfd, error, says)
     assert lines[0]["action"] == "merge" and lines[1]["type"] == "error"
     assert "from Report B." in lines[1]["error"] and says in lines[1]["error"]
     assert "placeholder" not in r.text + seen.out + seen.err
+
+
+def test_vercel_runs_in_mumbai():
+    assert json.loads((site.Path(site.__file__).with_name("vercel.json")).read_text())["regions"] == ["bom1"]

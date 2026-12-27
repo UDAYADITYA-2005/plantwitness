@@ -95,7 +95,7 @@ On Vercel, set `SARVAM_API_KEY` as an environment variable. The pasted text goes
 
 ## Data
 
-`data/articles.csv` holds links to 15 real public news articles with labels, not the articles themselves. Five are traps, such as a factory worker hit by a truck on a public road. `data/fresh.csv` holds links to 11 more, used for the second test. The labels in both files are a first draft and **must be checked by a person** before any result is reported.
+`data/articles.csv` holds links to 15 real public news articles with labels, not the articles themselves. Five are traps, such as a factory worker hit by a truck on a public road. `data/fresh.csv` holds links to 11 more, used for the second test. The labels in both files are a first draft and **must be checked by a person** before the results above can be relied on.
 
 ## Limits
 

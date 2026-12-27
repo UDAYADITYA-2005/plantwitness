@@ -1,1 +1,332 @@
-[]
+[
+  {
+    "first_report": "2026-12-25",
+    "facts": {
+      "accident_date": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "2026-12-25",
+            "publisher": "Amar Ujala"
+          },
+          {
+            "value": "2026-12-25",
+            "publisher": "Bhaskar Digital"
+          }
+        ]
+      },
+      "town": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "Chandpur",
+            "publisher": "Amar Ujala"
+          },
+          {
+            "value": "Chandpur",
+            "publisher": "Bhaskar Digital"
+          }
+        ]
+      },
+      "district": {
+        "status": "one source",
+        "said": [
+          {
+            "value": "Bijnor",
+            "publisher": "Bhaskar Digital"
+          }
+        ]
+      },
+      "deaths": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "1",
+            "publisher": "Amar Ujala"
+          },
+          {
+            "value": "1",
+            "publisher": "Bhaskar Digital"
+          }
+        ]
+      }
+    },
+    "sources": [
+      {
+        "publisher": "Amar Ujala",
+        "published": "2026-12-26",
+        "url": "https://www.amarujala.com/uttar-pradesh/bijnor/worker-dies-in-an-accident-at-a-steel-bar-factory-bijnor-news-c-27-1-smrt1007-199175-2026-12-26"
+      },
+      {
+        "publisher": "Bhaskar Digital",
+        "published": "2026-12-25",
+        "url": "https://bhaskardigital.com/bijnor-tragic-accident-at-a-steel-bar-factor/"
+      }
+    ],
+    "factory_names_differ": true
+  },
+  {
+    "first_report": "2026-12-23",
+    "facts": {
+      "accident_date": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "2026-12-22",
+            "publisher": "Najarbandi"
+          },
+          {
+            "value": "2026-12-22",
+            "publisher": "AajTak"
+          },
+          {
+            "value": "2026-12-22",
+            "publisher": "The Pioneer"
+          }
+        ]
+      },
+      "district": {
+        "status": "one source",
+        "said": [
+          {
+            "value": "Pashchim Bardhaman",
+            "publisher": "AajTak"
+          }
+        ]
+      },
+      "deaths": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "4",
+            "publisher": "Najarbandi"
+          },
+          {
+            "value": "4",
+            "publisher": "AajTak"
+          },
+          {
+            "value": "4",
+            "publisher": "The Pioneer"
+          }
+        ]
+      }
+    },
+    "sources": [
+      {
+        "publisher": "Najarbandi",
+        "published": "2026-12-23",
+        "url": null
+      },
+      {
+        "publisher": "AajTak",
+        "published": "2026-12-23",
+        "url": "https://www.aajtak.in/west-bengal/story/toxic-gas-leak-at-private-factory-in-durgapur-kills-four-workers-two-others-injured-while-attempting-rescue-lcly-rptc-2728508-2026-12-23"
+      },
+      {
+        "publisher": "The Pioneer",
+        "published": "2026-12-23",
+        "url": "https://dailypioneer.com/india/four-workers-die-in-suspected-gas-leak-at-private-steel-plant-in-durgapur"
+      }
+    ]
+  },
+  {
+    "first_report": "2026-12-21",
+    "facts": {
+      "town": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "Ujjain",
+            "publisher": "Navbharat Live"
+          },
+          {
+            "value": "Ujjain",
+            "publisher": "Dainik Jagran MPCG"
+          }
+        ]
+      },
+      "district": {
+        "status": "one source",
+        "said": [
+          {
+            "value": "Ujjain",
+            "publisher": "Navbharat Live"
+          }
+        ]
+      },
+      "deaths": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "1",
+            "publisher": "Navbharat Live"
+          },
+          {
+            "value": "1",
+            "publisher": "Dainik Jagran MPCG"
+          }
+        ]
+      }
+    },
+    "sources": [
+      {
+        "publisher": "Navbharat Live",
+        "published": "2026-12-21",
+        "url": "https://navbharatlive.com/madhya-pradesh/ujjain/ujjain-labour-accident-worker-falls-from-third-floor-szb28"
+      },
+      {
+        "publisher": "Dainik Jagran MPCG",
+        "published": "2026-12-21",
+        "url": "https://www.dainikjagranmpcg.com/state/madhya-pradesh/worker-dies-after-falling-from-under-construction-building-in-ujjain/article-78282"
+      }
+    ]
+  },
+  {
+    "first_report": "2026-12-10",
+    "facts": {
+      "accident_date": {
+        "status": "one source",
+        "said": [
+          {
+            "value": "2026-12-10",
+            "publisher": "Hindusthan Samachar"
+          }
+        ]
+      },
+      "town": {
+        "status": "one source",
+        "said": [
+          {
+            "value": "Varanasi",
+            "publisher": "Hindusthan Samachar"
+          }
+        ]
+      },
+      "deaths": {
+        "status": "one source",
+        "said": [
+          {
+            "value": "2",
+            "publisher": "Hindusthan Samachar"
+          }
+        ]
+      }
+    },
+    "sources": [
+      {
+        "publisher": "Hindusthan Samachar",
+        "published": "2026-12-10",
+        "url": "https://www.hindusthansamachar.in/Encyc/2026/12/10/UP-ACCIDENT-BUILDING-DEATH-.php"
+      }
+    ]
+  },
+  {
+    "first_report": "2026-12-09",
+    "facts": {
+      "accident_date": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "2026-12-08",
+            "publisher": "Amar Ujala"
+          },
+          {
+            "value": "2026-12-08",
+            "publisher": "Bhaskar Digital"
+          }
+        ]
+      },
+      "town": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "Mahevaganj",
+            "publisher": "Amar Ujala"
+          },
+          {
+            "value": "Mahevaganj",
+            "publisher": "Bhaskar Digital"
+          }
+        ]
+      },
+      "district": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "Lakhimpur Kheri",
+            "publisher": "Amar Ujala"
+          },
+          {
+            "value": "Lakhimpur Kheri",
+            "publisher": "Bhaskar Digital"
+          }
+        ]
+      },
+      "deaths": {
+        "status": "agree",
+        "said": [
+          {
+            "value": "1",
+            "publisher": "Amar Ujala"
+          },
+          {
+            "value": "1",
+            "publisher": "Bhaskar Digital"
+          }
+        ]
+      }
+    },
+    "sources": [
+      {
+        "publisher": "Amar Ujala",
+        "published": "2026-12-09",
+        "url": "https://www.amarujala.com/uttar-pradesh/lakhimpur-kheri/worker-dies-after-being-crushed-by-hydraulic-press-machine-at-plywood-factory-in-lakhimpur-kheri-2026-12-09"
+      },
+      {
+        "publisher": "Bhaskar Digital",
+        "published": "2026-12-09",
+        "url": "https://bhaskardigital.com/lakhimpur-22-year-old-worker-dies-while-o/"
+      }
+    ]
+  },
+  {
+    "first_report": "2026-04-25",
+    "facts": {
+      "accident_date": {
+        "status": "one source",
+        "said": [
+          {
+            "value": "2026-04-25",
+            "publisher": "Khabreelal"
+          }
+        ]
+      },
+      "town": {
+        "status": "one source",
+        "said": [
+          {
+            "value": "Chandpur",
+            "publisher": "Khabreelal"
+          }
+        ]
+      },
+      "deaths": {
+        "status": "one source",
+        "said": [
+          {
+            "value": "1",
+            "publisher": "Khabreelal"
+          }
+        ]
+      }
+    },
+    "sources": [
+      {
+        "publisher": "Khabreelal",
+        "published": "2026-04-25",
+        "url": "https://khabreelal.com/Bijnor/chandpur-factory-accident-worker-dies-family-blocks-highway"
+      }
+    ]
+  }
+]

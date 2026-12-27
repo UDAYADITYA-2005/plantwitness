@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, StringConstraints
 
-from plantwitness.extract import BLAME, core, extract, squash, without_names
+from plantwitness.extract import BLAME, core, extract, foreign, squash, without_names
 from plantwitness.judge import DIFFERENT_AT, SAME_AT, same_event
 from plantwitness.merge import merge_reports
 from plantwitness.sarvam import BadReply, Sarvam, load_key
@@ -157,12 +157,27 @@ def table(reads, merged):
         factory]
 
 
+def to_translate(rows, languages):
+    """The parts of the table whose quote is not in English, with the language of their report."""
+    return [(part, language) for r in rows for cell, language in zip(r["cells"], languages) for part in cell if foreign(part.get("quote") or "")]
+
+
+def translate(api, quote, language):
+    """The quote in English, or "" if that fails: the original is on the page either way."""
+    try:
+        english = squash(api.translate(quote, language))
+        return "" if foreign(english) else english
+    except Exception as e:
+        problem(e)
+        return ""
+
+
 def line(**what):
     return json.dumps(what, ensure_ascii=False) + "\n"
 
 
 def answer(api, match, a, b):
-    """The match goes out first, then the facts, one JSON object a line."""
+    """The match goes out first, then the facts, then the facts again with their quotes in English. One JSON object a line."""
     yield line(type="match", action=match["action"], p=match["p"], same_at=SAME_AT, different_at=DIFFERENT_AT)
     if match["action"] == "separate":
         return
@@ -174,8 +189,17 @@ def answer(api, match, a, b):
             yield line(type="error", error=f"Could not read the facts from {' and '.join(n for n, _ in failed)}. {[problem(e) for _, e in failed][0]}")
         else:
             merged = match["action"] == "merge"
-            yield line(type="facts", heading="What each report says" if merged else "Not merged. Here is what each report says",
-                       rows=table([j.result() for j in jobs], merged))
+            heading = "What each report says" if merged else "Not merged. Here is what each report says"
+            rows = table([j.result() for j in jobs], merged)
+            foreign_parts = to_translate(rows, (a["language"], b["language"]))
+            yield line(type="facts", heading=heading, rows=rows, **({"translating": True} if foreign_parts else {}))
+            if foreign_parts:
+                asked = list({(part["quote"], language) for part, language in foreign_parts})
+                with ThreadPoolExecutor(len(asked)) as pool:
+                    english = dict(zip(asked, pool.map(lambda x: translate(api, *x), asked)))
+                for part, language in foreign_parts:
+                    part["english"] = english[part["quote"], language]
+                yield line(type="facts", heading=heading, rows=rows)
     except Exception as e:
         yield line(type="error", error=f"Could not build the table. {problem(e)}")
 

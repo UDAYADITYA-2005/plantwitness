@@ -95,7 +95,7 @@ def test_an_unsure_pair_never_shows_a_factory_name(client, monkeypatch, other, w
 def test_match_goes_out_before_the_facts_are_read(monkeypatch):
     read = []
     monkeypatch.setattr(site, "extract", lambda api, r: read.append(1) or ({}, {}, {}))
-    stream = site.answer(None, {"action": "merge", "p": 0.9}, {}, {})
+    stream = site.answer(None, {"action": "merge", "p": 0.9}, {"language": "hi-IN"}, {"language": "hi-IN"})
     assert json.loads(next(stream))["type"] == "match" and not read
     assert json.loads(next(stream))["type"] == "facts" and len(read) == 2
 
@@ -221,3 +221,58 @@ def test_sarvam_failing_after_the_match(client, monkeypatch, capfd, error, says)
 
 def test_vercel_runs_in_mumbai():
     assert json.loads((site.Path(site.__file__).with_name("vercel.json")).read_text())["regions"] == ["bom1"]
+
+
+def translator(monkeypatch, reply):
+    """An API that says both reports match, and sends each translation request to reply(body)."""
+    asked = []
+
+    def handler(req):
+        sent = json.loads(req.content)
+        if req.url.path.endswith("/systemone"):
+            return httpx.Response(200, json={"model": "sarvam-prism", "answers": {"same_event": {"type": "noul", "noul": 0.95}}, "usage": {"input_tokens": 1, "output_tokens": 0}})
+        if req.url.path.endswith("/transliterate"):
+            return httpx.Response(200, json={"request_id": "x", "transliterated_text": "Surya Steel", "source_language_code": "hi-IN"})
+        assert req.url.path.endswith("/translate")
+        asked.append(sent)
+        return reply(sent)
+    api = Sarvam("fake", transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(site, "get_api", lambda: api)
+    return asked
+
+
+def in_english(sent):
+    return httpx.Response(200, json={"request_id": "x", "translated_text": "ENGLISH", "source_language_code": sent["source_language_code"]})
+
+
+def test_quotes_are_translated_after_the_table_is_sent(client, monkeypatch):
+    asked = translator(monkeypatch, in_english)
+    facts(monkeypatch, {"accident_date": ("2026-12-25", "शुक्रवार सुबह"), "town": ("Chandpur", "चांदपुर की सूर्या स्टील में"), "district": ("Bijnor", "चांदपुर की सूर्या स्टील में"),
+                        "deaths": ("1", "लापरवाही से मौत"), "factory_name": ("सूर्या स्टील", "सूर्या स्टील में हादसा")},
+          {"deaths": ("1", "one worker died"), "town": ("Chandpur", None)})
+    _, lines = send(client)
+    assert [x["type"] for x in lines] == ["match", "facts", "facts"] and lines[1]["translating"] is True and "translating" not in lines[2]
+    assert "ENGLISH" not in json.dumps(lines[1])
+    assert sorted(x["input"] for x in asked) == ["चांदपुर की […] में", "शुक्रवार सुबह"]      # each once, masked. Not the blame, the English one or the hidden name
+    assert all((x["model"], x["source_language_code"], x["target_language_code"]) == ("sarvam-translate:v1", "hi-IN", "en-IN") for x in asked)
+    rows = {r["field"]: r for r in lines[2]["rows"]}
+    assert rows["accident_date"]["cells"][0][0] == {"label": "", "value": "2026-12-25", "quote": "शुक्रवार सुबह", "english": "ENGLISH"}
+    assert [p.get("english") for p in rows["place"]["cells"][0]] == ["ENGLISH", "ENGLISH"]
+    assert "english" not in rows["deaths"]["cells"][0][0] and "english" not in rows["deaths"]["cells"][1][0]
+
+
+@pytest.mark.parametrize("reply", [lambda sent: httpx.Response(400, json={"error": {"message": sent["input"]}}),
+                                   lambda sent: httpx.Response(200, json={"request_id": "x", "translated_text": sent["input"], "source_language_code": "hi-IN"})])
+def test_a_failed_translation_keeps_the_original(client, monkeypatch, capfd, reply):
+    translator(monkeypatch, reply)
+    facts(monkeypatch, {"accident_date": ("2026-12-25", "शुक्रवार सुबह")}, {})
+    _, lines = send(client)
+    cell = lines[-1]["rows"][0]["cells"][0][0]
+    assert cell["quote"] == "शुक्रवार सुबह" and cell["english"] == "" and lines[-1]["type"] == "facts"
+    said = capfd.readouterr()
+    assert "शुक्रवार" not in said.out + said.err
+
+
+def test_the_page_labels_a_translation(client):
+    page = client.get("/").text
+    assert "Translated by Sarvam" in page and "Translation not available" in page

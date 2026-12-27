@@ -83,6 +83,11 @@ class Sarvam:
         return self._retry(lambda: self.sdk.text.transliterate(
             input=name, source_language_code=language, target_language_code="en-IN")).transliterated_text
 
+    def translate(self, text, language):
+        """Into English, by meaning. Up to 2,000 characters."""
+        return self._retry(lambda: self.sdk.text.translate(
+            input=text, source_language_code=language, target_language_code="en-IN", model="sarvam-translate:v1")).translated_text
+
     def embed(self, texts):
         """768-number vectors, already unit length, so a dot product is the cosine similarity."""
         def go():

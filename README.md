@@ -18,6 +18,7 @@ Early build. The code and its offline tests work. **No accuracy result has been 
 | Shortlist reports that might be about the same accident | Embeddings |
 | Are these two reports about the same accident? | Prism |
 | Pull out date, place, cause, deaths and factory, each with a quote | Sarvam-105B |
+| Show those quotes in English on the Compare page | Sarvam-Translate |
 
 Plain code makes the final decisions:
 - When Prism is unsure, a person decides.
@@ -52,12 +53,14 @@ python scripts/publish.py             # writes the approved ones to accidents.js
 ```
 
 - To leave out a wrong fact, list it under `hide` with a reason. `data/review.csv` is public, so never write a person's or a factory's name in it.
+- To correct a fact, write `town=Durgapur` under `correct`, with a semicolon between two. You can correct `accident_date`, `town`, `district` and `deaths`. The page marks it "Corrected by a person". A fact you hide is marked "Left out after checking".
+- Under `what_happened`, write one plain sentence. It is shown on the page. Publishing stops if it names the factory or says who was at fault, but the script can't recognise a person's name, so never write one.
 - If a rebuild changes any fact of an accident, it goes back on hold.
 - `accidents.json` never holds quotes, people's names, factory names, nearby towns, the cause or the kind of workplace. A link is left out if its address spells out the factory's name.
 
 ## The Compare page
 
-`app.py` serves one page. Paste two reports to see whether Prism thinks they describe the same accident, then where they agree and differ. To run it on your computer:
+`app.py` serves one page. Paste two reports to see whether Prism thinks they describe the same accident, then where they agree and differ. Quotes that are not in English are shown with a translation by Sarvam. To run it on your computer:
 
 ```bash
 uvicorn app:app --reload              # then open http://127.0.0.1:8000

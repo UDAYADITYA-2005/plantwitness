@@ -253,3 +253,10 @@ def test_the_register_page_has_words_for_corrected_and_hidden_facts():
     page = (ROOT / "register.html").read_text(encoding="utf-8")
     for words in ("Corrected by a person", "Left out after checking", "Written by a person from the reports"):
         assert words in page
+
+
+@pytest.mark.parametrize("page, other", [("register.html", "/"), ("compare.html", "/register")])
+def test_each_page_says_who_it_is_for_and_links_on(page, other):
+    head = (ROOT / page).read_text(encoding="utf-8").split("<header>")[1].split("</header>")[0]
+    assert "For sourcing teams, insurers, safety auditors and labour groups" in head and "local-language papers" in head
+    assert head.count(f'href="{other}"') == 2 and 'href="https://github.com/UDAYADITYA-2005/plantwitness"' in head

@@ -266,6 +266,8 @@ def test_each_page_says_who_it_is_for_and_links_on(page, other):
 def test_the_readme_gives_both_results_as_they_are_saved():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "Many worker deaths" not in readme and "No accuracy result" not in readme and "small" in readme
+    assert "The labels are still a first draft. A person has not checked all of them yet." in readme.split("## Results")[1].split("\n## ")[0]
+    assert "The labels in both files are a first draft and **must be checked by a person**" in readme and "`data/fresh.csv` holds" in readme
     for file, verdict in (("first_test", "No-go"), ("fresh_test", "Go")):
         with open(ROOT / "results" / f"{file}.csv", encoding="utf-8", newline="") as f:
             rows = list(csv.DictReader(f))

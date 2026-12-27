@@ -14,6 +14,8 @@ Early build. The code and its offline tests work.
 
 Two tests on real articles. The pass rules were fixed before each run. **Both sets were small**, so these numbers don't show how well it works in general. They cover sorting articles and matching reports, not the facts taken from them.
 
+**The labels are still a first draft. A person has not checked all of them yet.**
+
 | Test | Articles sorted correctly | Reports of the same accident joined | Different accidents wrongly joined | Result |
 |---|---|---|---|---|
 | First, 15 articles | 14 of 15 | 1 of 2 | 0 of 43 | **No-go** |
@@ -93,7 +95,7 @@ On Vercel, set `SARVAM_API_KEY` as an environment variable. The pasted text goes
 
 ## Data
 
-`data/articles.csv` holds links to 15 real public news articles with labels, not the articles themselves. Five are traps, such as a factory worker hit by a truck on a public road. The labels are a first draft and **must be checked by a person** before any result is reported.
+`data/articles.csv` holds links to 15 real public news articles with labels, not the articles themselves. Five are traps, such as a factory worker hit by a truck on a public road. `data/fresh.csv` holds links to 11 more, used for the second test. The labels in both files are a first draft and **must be checked by a person** before any result is reported.
 
 ## Limits
 

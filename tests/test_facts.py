@@ -505,3 +505,55 @@ def test_part_of_a_longer_name_is_never_removed(name):
 def test_longer_names_in_their_own_script_stay_whole():
     for name in ("बुलंदशहर", "नंदीग्राम", "শহরতলি", "গ্রামপুর", "ગામડી", "નવાગામ"):
         assert bare(name) == name
+
+
+STAMPS = ["Published : December 20, 2026 at 9:58 AM IST", "Last Updated: 20 Dec 2026, 12:12 PM", "Published By: Desk | Updated on 20-12-2026 10:15", "20 दिसंबर 2026 को प्रकाशित", "प्रकाशित: रविवार, 20 दिसंबर 2026",
+          "अपडेटेड 20 दिसंबर 2026 10:15 IST", "வெளியிடப்பட்டது: 20 டிசம்பர் 2026", "புதுப்பிக்கப்பட்டது 20 டிசம்பர் 2026, 10:15 AM", "প্রকাশিত: ২০ ডিসেম্বর ২০২৬, ১০:১৫", "আপডেট: ২০ ডিসেম্বর ২০২৬",
+          "પ્રકાશિત: 20 ડિસેમ્બર 2026", "અપડેટ: 20 ડિસેમ્બર 2026, 10:15 AM", "20 Dec 2026, 10:15 AM IST", "Posted on Sunday"]
+
+
+@pytest.mark.parametrize("stamp", STAMPS)
+def test_the_day_of_publication_is_never_the_day_of_the_accident(stamp):
+    from plantwitness.extract import day_phrases, without_stamps
+    body = "फैक्ट्री में शुक्रवार को हादसा हुआ।"
+    for text in (f"{stamp}\n{body}", f"{body}\n{stamp}", f"शीर्षक\n{stamp}\n{stamp}\n{body}"):
+        assert len(day_phrases(without_stamps(text))) == 1
+        api = Replies({"accident_date": said(stamp, stamp)})
+        facts, _, dropped = extract(api, art(text, "2026-12-21"))
+        assert not facts and dropped["accident_date"]["reason"] == "the day the article was published, not the accident"
+        assert stamp not in api.prompts[0]
+        assert extract(Replies({"accident_date": said("शुक्रवार", "शुक्रवार को हादसा")}), art(text, "2026-12-21"))[0] == {"accident_date": "2026-12-18"}
+
+
+def test_a_publication_line_pasted_into_one_line_with_the_story():
+    from plantwitness.extract import without_stamps
+    text = "Published : December 20, 2026 at 9:58 AM IST Updated : December 20, 2026 at 12:12 PM IST रविवार सुबह हादसा हुआ"
+    assert without_stamps(text).split() == "रविवार सुबह हादसा हुआ".split()
+
+
+@pytest.mark.parametrize("text", [
+    "The owner posted a guard on Monday after the fire.", "Updated figures say two workers died on Monday.", "अपडेट: मंगलवार रात फैक्ट्री में आग लगी", "ताजा अपडेट जारी किया गया है। हादसा 13 दिसंबर को हुआ।",
+    "वाराणसी, 10 दिसम्बर (हि.स.)। हादसा हुआ", "மே 10 அன்று விபத்து", "A fire on 20 December 2026 at 10:15 killed two.", "मंगलवार", "9\n12"])
+def test_other_sentences_keep_their_day(text):
+    from plantwitness.extract import without_stamps
+    assert without_stamps(text) == text
+
+
+@pytest.mark.parametrize("quote, kept, day", [
+    ("सोमवार सुबह अलीपुर क्षेत्र निवासी मजदूर", "सोमवार", "2026-12-07"), ("अलीपुर के रहने वाले मजदूर की 8 दिसंबर 2026 को", "8 दिसंबर 2026", "2026-12-08"),
+    ("On Monday, December 7, a resident of Placeholder", "Monday, December 7", "2026-12-07"), ("the day before yesterday a worker living in Placeholder", "the day before yesterday", "2026-12-07"),
+    ("நேற்று முன் தினம் அலிபூரை சேர்ந்த தொழிலாளி", "நேற்று முன் தினம்", "2026-12-07"), ("அலிபூரை சேர்ந்த தொழிலாளி நேற்று", "நேற்று", "2026-12-08"),
+    ("সোমবার আলিপুরের বাসিন্দা এক শ্রমিক", "সোমবার", "2026-12-07"), ("સોમવારે અલીપુરના રહેવાસી મજૂર", "સોમવારે", "2026-12-07"),
+    ("अलीपुर निवासी 22 वर्षीय मजदूर सोमवार रात 12 बजे", "सोमवार", "2026-12-07")])
+def test_a_date_quote_with_a_home_keeps_only_its_day_words(quote, kept, day):
+    text = f"खबर। {quote} हादसा।"
+    facts, quotes, dropped = extract(Replies({"accident_date": said(quote, quote)}), art(text))
+    assert (facts, quotes, dropped) == ({"accident_date": day}, {"accident_date": kept}, {}) and kept in text
+
+
+@pytest.mark.parametrize("quote, text", [
+    ("सोमवार को अलीपुर निवासी मजदूर मंगलवार को", None), ("अलीपुर निवासी मजदूर", None), ("सोमवार को अलीपुर निवासी की शादी", None), ("सोमवार को अलीपुर निवासी मजदूर", "कोई और खबर।"),
+    ("सोमवार को अलीपुर निवासी मजदूर " + "काम " * 40, None)])
+def test_a_home_is_not_saved_when_the_day_cannot_be_kept(quote, text):
+    facts, quotes, dropped = extract(Replies({"accident_date": said(quote, quote)}), art(text or f"खबर। {quote} हादसा।"))
+    assert not facts and not quotes and "अलीपुर" not in json.dumps(dropped, ensure_ascii=False) and dropped["accident_date"]

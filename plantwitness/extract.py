@@ -178,12 +178,17 @@ def not_a_count(number, s):
     return all(other(*u) for u in uses) if uses else None
 
 
-def check(field, got, text):
-    """Returns (value, quote, what is wrong). No value and nothing wrong means the article does not say."""
+def check(field, got, text, dated=None):
+    """Returns (value, quote, what is wrong). No value and nothing wrong means the article does not say. dated is the text without its publication lines."""
+    dated = text if dated is None else dated
     got = got if isinstance(got, dict) else {}
     value, quote = squash(str(got.get("value") or "")), squash(str(got.get("evidence") or ""))
     if value.lower() in MISSING:
         return "", "", None
+    if field == "accident_date" and re.search(LIVES + LIVES_TOO, quote, re.I):
+        days = day_words(quote)
+        fits = len(quote.split()) <= MAX_WORDS and quote in text and quote in dated and not all(re.search(WEDDING, lead + quote, re.I) for lead in leads(quote, text))
+        return (days, days, None) if days and fits else ("", "", "the quote says where someone lives")
     if re.search(LIVES, quote, re.I):       # first, so that a home is never kept, not even in a rejected quote
         return value if value.isdecimal() else "", "", HOME if field in ("town", "near_town", "district") else "the quote says where someone lives"
     if len(quote.split()) > MAX_WORDS:
@@ -200,6 +205,8 @@ def check(field, got, text):
             return value, quote, "an age, a date or a time, not a count"
     if not quote or quote not in text:
         return value, quote, "quote is not in the article"
+    if field == "accident_date" and quote not in dated:
+        return value, quote, "the day the article was published, not the accident"
     if field == "accident_date" and all(re.search(WEDDING, lead + quote, re.I) for lead in leads(quote, text)):
         return value, quote, "the day of a wedding, not the accident"
     if field == "cause" and re.search(BLAME, value + " " + quote, re.I):
@@ -250,6 +257,78 @@ def place_in(names, word):
 
 
 WORD = r"[^\s,.;:।()\[\]'\"‘’“”–—/-]+"
+
+
+# A line such as "Published : December 20, 2026 at 9:58 AM IST" gives the day of the article, not of the accident.
+STAMP = (r"(?<!\S)(?:(?:first|last)\s+)?(?:published|updated?|posted|modified|edited|प्रकाशित|प्रकाशन|पब्लिश|अपडेट|अद्यतन|संशोधित|पोस्टेड|வெளியிடப்பட்ட|வெளியீடு|வெளியான|பதிவு|பதிவேற்ற|புதுப்பி|அப்டேட்|"
+         r"প্রকাশ|আপডেট|হালনাগাদ|પ્રકાશિત|અપડેટ|પબ્લિશ)[^\s\d,.;:।|()/-]*")
+CLOCK = {"at", "on", "a", "p", "m", "am", "pm", "ist", "gmt", "date", "time", "hrs", "को", "बजे", "पर", "दिनांक", "तारीख", "समय", "மணி", "தேதி", "অন", "সময়", "টা", "તારીખ", "સમય", "વાગ્યે"}
+
+
+def when_words(line):
+    """For each word of a line: (start, end, kind), where kind is day, number, clock or None."""
+    return [(m.start(), m.end(), "number" if m[0][0].isdecimal() else "day" if any(place_in(names, m[0]) is not None for names in (WEEKDAYS, MONTHS, DAYS_AGO))
+             else "clock" if plain(m[0]) in map(plain, CLOCK) else None) for m in re.finditer(WORD, line)]
+
+
+def without_stamps(text):
+    """The article without the day and time it was published or updated. Everything else stays as it was."""
+    def clean(line):
+        rest = re.sub(STAMP, " ", line, flags=re.I)
+        kinds = [k for *_, k in when_words(rest)]
+        if None not in kinds and "number" in kinds and ("day" in kinds or kinds.count("number") >= 3):
+            return ""       # nothing but a date and time
+        for m in reversed(list(re.finditer(STAMP, line, re.I))):
+            before, after = line[:m.start()].rstrip(), line[m.end():]
+            colon = re.match(r"\s*[:–-]", after)
+            if before and before[-1] not in "|•·" and not colon:
+                continue
+            end, run = 0, []
+            for start, stop, kind in when_words(after):
+                gap = after[end:start]
+                if not kind or re.search(r"[।!?|]", gap) or (run and re.search(r"\.\s", gap) and run[-1] == "number"):
+                    break
+                end = stop
+                run.append(kind)
+                if plain(after[start:stop]) == "ist":
+                    break
+            whole = not after[end:].strip(" .|•·") or after[end:].lstrip()[:1] in ("|", "•", "·")
+            exact = re.search(r"\d:\d\d|\d[/.-]\d+[/.-]\d|(?<!\d)\d{4}(?!\d)", after[:end])
+            if ("day" in run or "number" in run) and (whole or exact):
+                line = line[:m.start()] + after[end:]
+        return line
+    return "\n".join(map(clean, text.split("\n")))
+
+
+LIVES_TOO = unicodedata.normalize("NFC", r"|रहने वाल|रहने वाली|\bliv(?:es|ed|ing) in\b|native of|வசித்|வசிக்க|বাড়ি|থাকতেন|રહેતા|રહેતો|રહેતી|વતન")      # for a date quote only
+DAY_BEFORE = r"(?:the )?day before yesterday|நேற்று\s*முன்\s*தினம்"
+
+
+def day_words(quote):
+    """The unbroken run of words that give the day, exactly as they are in the quote. Empty if there are none, or two runs."""
+    fixed = [m.span() for m in re.finditer(DAY_BEFORE, quote, re.I)]
+    words = list(re.finditer(WORD, quote))
+    month = [place_in(MONTHS, w[0]) is not None for w in words] + [False, False]
+    number = [w[0][0].isdecimal() for w in words] + [False, False]
+    year = [bool(re.fullmatch(r"\d{4}", w[0])) for w in words] + [False]
+
+    def is_day(i):
+        w = words[i]
+        if any(a <= w.start() < b for a, b in fixed) or place_in(WEEKDAYS, w[0]) is not None or place_in(DAYS_AGO, w[0]) is not None:
+            return True
+        if month[i]:
+            return number[i - 1] and i > 0 or number[i + 1]
+        if year[i]:
+            return i > 0 and (month[i - 1] or (i > 1 and number[i - 1] and month[i - 2]))
+        return number[i] and (month[i + 1] or (i > 0 and month[i - 1] and not (i > 1 and number[i - 2])))
+    runs = []
+    for i, w in enumerate(words):
+        if is_day(i):
+            if runs and runs[-1][2] == i - 1 and not re.search(r"[।!?]", quote[runs[-1][1]:w.start()]):
+                runs[-1] = [runs[-1][0], w.end(), i]
+            else:
+                runs.append([w.start(), w.end(), i])
+    return quote[runs[0][0]:runs[0][1]] if len(runs) == 1 else ""
 
 
 def day_phrases(text):
@@ -320,13 +399,13 @@ def in_english(api, facts, language):
     return out
 
 
-def read(api, user, text, published, fields=FIELDS):
+def read(api, user, text, dated, published, fields=FIELDS):
     """One reading of the article: {field: (value, quote, what is wrong)}, or None if the reply was unusable."""
     try:
         raw = api.chat_json(SYSTEM, user, schema(fields))
     except BadReply:
         return None
-    seen = {k: check(k, raw.get(k), text) for k in fields}
+    seen = {k: check(k, raw.get(k), text, dated) for k in fields}
     value, quote, wrong = seen.get("accident_date", ("", "", None))
     if value and not wrong:
         day = work_out_date(quote, published)
@@ -400,19 +479,20 @@ def vote(field, answers):
 
 def extract(api, article):
     """Reads the article three times. Returns the facts two readings agree on, the quote behind each, and the facts dropped with the reason."""
-    text = squash(article["text"])
-    user = f"Article:\n{article['text']}"
-    if days := day_phrases(text):
+    text, body = squash(article["text"]), without_stamps(article["text"])
+    dated = squash(body)
+    user = f"Article:\n{body}"
+    if days := day_phrases(dated):
         user = "Phrases in the article with day words:\n- " + "\n- ".join(days) + "\n\n" + user
     with ThreadPoolExecutor(READINGS + 2) as pool:
         lists = [pool.submit(people_in, api, article["text"]) for _ in range(2)]
-        readings = [r for r in pool.map(lambda _: read(api, user, text, article["published"]), range(READINGS)) if r]
+        readings = [r for r in pool.map(lambda _: read(api, user, text, dated, article["published"]), range(READINGS)) if r]
         people = [x.result() for x in lists]
     if not readings:
         raise BadReply("no reading gave usable JSON")
     voted = {k: vote(k, [r[k] for r in readings]) for k in FIELDS}
     for k in [k for k in FIELDS if voted[k][2] == DISAGREE or (k == "deaths" and voted[k][2])]:      # one reading found it: read once more for that alone
-        more = read(api, user, text, article["published"], [k])
+        more = read(api, user, text, dated, article["published"], [k])
         again = vote(k, [r[k] for r in [*readings, more] if r])
         if not again[2]:
             voted[k] = again

@@ -85,6 +85,10 @@
           }
         ]
       },
+      "town": {
+        "status": "left out",
+        "said": []
+      },
       "district": {
         "status": "one source",
         "said": [

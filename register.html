@@ -28,6 +28,7 @@ article { padding: 2.25rem 0 1.5rem; }
 article + article { border-top: 1px solid var(--soft); }
 h2 { font-size: clamp(2rem, 8vw, 3.25rem); font-weight: 800; line-height: 1; letter-spacing: -.015em; margin: 0 0 .5rem; overflow-wrap: anywhere; }
 .summary { font-size: 1.25rem; }
+.told { margin-bottom: 0; }
 .differ { background: var(--sign); border-radius: 6px; padding: 1rem; margin: 1rem 0; }
 .differ h3 { margin: 0 0 .5rem; font-size: 1.25rem; font-weight: 600; }
 .differ dl { margin: 0; }
@@ -81,15 +82,19 @@ function values(a, field) {          // each different value once, whatever its 
   return [...seen.values()];
 }
 
+const OUT = "Left out after checking";
+const gap = (a, field, words) => a.facts[field]?.status === "left out" ? OUT.toLowerCase() : words;
+
 function card(a) {
   const box = el("article"), differ = Object.keys(NAMES).filter(f => a.facts[f]?.status === "differ");
-  const place = ["town", "district"].filter(f => a.facts[f] && !differ.includes(f)).map(f => values(a, f)[0]);
+  const place = ["town", "district"].filter(f => !differ.includes(f)).map(f => values(a, f)[0]).filter(Boolean);
   const dates = values(a, "accident_date"), deaths = values(a, "deaths"), n = a.sources.length;
-  box.append(el("h2", [...new Set(place)].join(", ") || (differ.includes("town") ? "Reports differ on the place" : "Place not found")));
+  box.append(el("h2", [...new Set(place)].join(", ") || (differ.includes("town") ? "Reports differ on the place" : `Place ${gap(a, "town", "") || gap(a, "district", "not found")}`)));
   box.append(el("p", [
-    dates.length ? dates.join(" or ") : `Date of accident not found, first reported ${day(a.first_report)}`,
-    deaths.length ? `${deaths.join(" or ")} ${deaths.join() === "1" ? "death" : "deaths"} reported` : "Number of deaths not found",
+    dates.length ? dates.join(" or ") : `Date of accident ${gap(a, "accident_date", "not found")}, first reported ${day(a.first_report)}`,
+    deaths.length ? `${deaths.join(" or ")} ${deaths.join() === "1" ? "death" : "deaths"}${a.facts.deaths.status === "corrected" ? ", corrected by a person" : " reported"}` : `Number of deaths ${gap(a, "deaths", "not found")}`,
     `${n} ${n === 1 ? "report" : "reports"}`].join(". ") + ".", "summary"));
+  if (a.what_happened) box.append(el("p", a.what_happened, "told"), el("p", "Written by a person from the reports", "note"));
 
   if (differ.length || a.factory_names_differ) {
     const strip = el("section", "", "differ"), facts = el("dl");
@@ -112,8 +117,8 @@ function card(a) {
     if (differ.includes(f)) continue;
     const row = el("tr"), fact = a.facts[f], th = el("th", NAMES[f]);
     th.scope = "row";
-    row.append(th, el("td", values(a, f).join(" or ") || "Not found"),
-      el("td", !fact ? "" : fact.status === "agree" ? "Agree" : `One source: ${fact.said[0].publisher}`));
+    row.append(th, el("td", values(a, f).join(" or ") || (fact ? OUT : "Not found")),
+      el("td", !fact || fact.status === "left out" ? "" : fact.status === "corrected" ? "Corrected by a person" : fact.status === "agree" ? "Agree" : `One source: ${fact.said[0].publisher}`));
     body.append(row);
   }
   table.append(body);

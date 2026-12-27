@@ -32,7 +32,9 @@ def main():
     notes = json.loads(notes.read_text(encoding="utf-8")) if notes.exists() else {}
     page = [f"<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Review the register</title><style>{STYLE}</style>",
             "<h1>Review the register</h1><p>Private: this page holds quotes from the articles. Compare each fact with its article, then set <code>approve</code> or <code>hold</code> in <code>data/review.csv</code>. "
-            "To leave out a fact, list it under <code>hide</code> with a reason, using these names: <code>accident_date town district deaths factory_name</code>.</p>"]
+            "To leave out a fact, list it under <code>hide</code> with a reason, using these names: <code>accident_date town district deaths factory_name</code>. "
+            "To correct a fact, write <code>town=Durgapur</code> under <code>correct</code>, with a semicolon between two. "
+            "Under <code>what_happened</code>, write one plain sentence. That file is public, so never name a person or a factory in it.</p>"]
     for ids, (accident, rows) in publish.load_accidents().items():
         mark = publish.fingerprint(accident)
         facts, note = accident["facts"], notes.get(ids)

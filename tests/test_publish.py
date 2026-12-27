@@ -69,7 +69,7 @@ def site(tmp_path, monkeypatch):
 def test_everything_starts_on_hold(site):
     site.build(two(), accident("x3", deaths=fact("one source", ("1", "Paper C"))))
     assert site.run() == []
-    assert [(r["articles"], r["decision"], r["hide"], r["reason"]) for r in site.rows()] == [("x1 x2", "hold", "", ""), ("x3", "hold", "", "")]
+    assert [[r[k] for k in ("articles", "decision", "hide", "reason", "correct", "what_happened")] for r in site.rows()] == [["x1 x2", "hold", "", "", "", ""], ["x3", "hold", "", "", "", ""]]
 
 
 def test_only_approved_accidents_are_published_newest_first(site):
@@ -117,10 +117,40 @@ def test_statuses_and_hidden_facts(site):
     assert {k: v["status"] for k, v in facts.items()} == {"accident_date": "agree", "deaths": "differ", "town": "agree"}
     assert facts["deaths"]["said"] == [{"value": "1", "publisher": "Paper A"}, {"value": "2", "publisher": "Paper B"}]
     site.edit(hide="town deaths", reason="both wrong")
-    assert list(site.run()[0]["facts"]) == ["accident_date"]
+    facts = site.run()[0]["facts"]
+    assert facts.pop("accident_date")["status"] == "agree" and facts == dict.fromkeys(("town", "deaths"), {"status": "left out", "said": []})
 
 
-@pytest.mark.parametrize("change", [{"decision": "yes"}, {"decision": ""}, {"hide": "twon", "reason": "x"}, {"hide": "town"}])
+def test_a_correction_replaces_what_was_reported(site):
+    site.build(two()); site.run(); mark = site.rows()[0]["fingerprint"]
+    site.edit(decision="approve", hide="town deaths", reason="both wrong", correct="town = New Placeholder ; accident_date=2026-12-18; district=Elsewhere", what_happened="A worker fell from a roof.")
+    out = site.run()[0]
+    assert out["facts"] == {"accident_date": {"status": "corrected", "said": [{"value": "2026-12-18"}]}, "town": {"status": "corrected", "said": [{"value": "New Placeholder"}]},      # hidden as well: the correction is shown
+                            "district": {"status": "corrected", "said": [{"value": "Elsewhere"}]}, "deaths": {"status": "left out", "said": []}}                                  # no report gave a district
+    assert out["what_happened"] == "A worker fell from a roof." and publish.when(out) == "2026-12-18"
+    assert (site.rows()[0]["decision"], site.rows()[0]["fingerprint"]) == ("approve", mark)
+    site.build(two(deaths=fact("one source", ("3", "Paper A"))))
+    assert site.run() == []
+    row = site.rows()[0]
+    assert row["decision"] == "hold" and row["correct"].startswith("town = New") and row["what_happened"] == "A worker fell from a roof."
+
+
+def test_no_sentence_means_no_key(site):
+    site.build(two()); site.run(); site.edit(decision="approve")
+    assert "what_happened" not in site.run()[0]
+
+
+@pytest.mark.parametrize("decision", ["approve", "hold"])       # the review file is public too, whatever the decision
+@pytest.mark.parametrize("change", [{"correct": "town=Alfaworks"}, {"what_happened": "A worker fell at Alphaworks."}])
+def test_a_factory_name_in_your_words_stops_everything(site, change, decision):
+    site.build(two(factory_name=fact("one source", ("Alphaworks Steel", "Paper A")))); site.run(); site.edit(decision=decision, **change)
+    with pytest.raises(SystemExit, match="x1 x2.*factory"):
+        site.run()
+
+
+@pytest.mark.parametrize("change", [{"decision": "yes"}, {"decision": ""}, {"hide": "twon", "reason": "x"}, {"hide": "town"},
+    {"correct": "Durgapur"}, {"correct": "town="}, {"correct": "twon=Durgapur"}, {"correct": "town=A; town=B"}, {"correct": "town=दुर्गापुर"}, {"correct": "deaths=four"}, {"correct": "accident_date=22 December"},
+    {"correct": "accident_date=2026-02-30"}, {"correct": "factory_name=Placeholder"}, {"what_happened": "The owner was careless."}, {"what_happened": "One.\nTwo."}, {"what_happened": "x" * 201}])
 def test_a_mistake_in_the_review_file_stops_everything(site, change):
     site.build(two()); site.run(); site.edit(decision="approve"); before = site.run()
     site.edit(**change); text = site.review.read_bytes()
@@ -180,7 +210,7 @@ def test_a_link_that_spells_out_a_factory_name_is_left_out(url, name, kept):
 
 
 def test_the_real_files_keep_to_the_rules():
-    allowed = {"first_report", "facts", "sources", "factory_names_differ", "accident_date", "town", "district", "deaths", "status", "said", "value", "publisher", "published", "url"}
+    allowed = {"first_report", "facts", "sources", "factory_names_differ", "accident_date", "town", "district", "deaths", "status", "said", "value", "publisher", "published", "url", "what_happened"}
 
     def keys(x):
         return set(x) | {k for v in x.values() for k in keys(v)} if isinstance(x, dict) else {k for v in x for k in keys(v)} if isinstance(x, list) else set()
@@ -217,3 +247,9 @@ def test_the_pages_link_to_each_other():
     register, compare = ((ROOT / f).read_text(encoding="utf-8") for f in ("register.html", "compare.html"))
     assert 'href="/register"' in compare and 'href="/"' in register
     assert "Checked against the articles by a person" in register and "innerHTML" not in register + compare
+
+
+def test_the_register_page_has_words_for_corrected_and_hidden_facts():
+    page = (ROOT / "register.html").read_text(encoding="utf-8")
+    for words in ("Corrected by a person", "Left out after checking", "Written by a person from the reports"):
+        assert words in page

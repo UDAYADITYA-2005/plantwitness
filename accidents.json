@@ -63,7 +63,8 @@
         "url": "https://bhaskardigital.com/bijnor-tragic-accident-at-a-steel-bar-factor/"
       }
     ],
-    "factory_names_differ": true
+    "factory_names_differ": true,
+    "what_happened": "A worker was killed by a heavy roller at a steel bar factory."
   },
   {
     "first_report": "2026-12-23",
@@ -86,8 +87,12 @@
         ]
       },
       "town": {
-        "status": "left out",
-        "said": []
+        "status": "corrected",
+        "said": [
+          {
+            "value": "Durgapur"
+          }
+        ]
       },
       "district": {
         "status": "one source",
@@ -132,11 +137,20 @@
         "published": "2026-12-23",
         "url": "https://dailypioneer.com/india/four-workers-die-in-suspected-gas-leak-at-private-steel-plant-in-durgapur"
       }
-    ]
+    ],
+    "what_happened": "Four workers died of suspected gas poisoning while cleaning a gas chamber at a steel plant."
   },
   {
     "first_report": "2026-12-21",
     "facts": {
+      "accident_date": {
+        "status": "corrected",
+        "said": [
+          {
+            "value": "2026-12-21"
+          }
+        ]
+      },
       "town": {
         "status": "agree",
         "said": [
@@ -184,7 +198,8 @@
         "published": "2026-12-21",
         "url": "https://www.dainikjagranmpcg.com/state/madhya-pradesh/worker-dies-after-falling-from-under-construction-building-in-ujjain/article-78282"
       }
-    ]
+    ],
+    "what_happened": "A worker fell from the third floor of a building site along with a lifting machine."
   },
   {
     "first_report": "2026-12-10",
@@ -223,7 +238,8 @@
         "published": "2026-12-10",
         "url": "https://www.hindusthansamachar.in/Encyc/2026/12/10/UP-ACCIDENT-BUILDING-DEATH-.php"
       }
-    ]
+    ],
+    "what_happened": "Two workers were crushed by a concrete mixer at a construction site."
   },
   {
     "first_report": "2026-12-09",
@@ -292,7 +308,8 @@
         "published": "2026-12-09",
         "url": "https://bhaskardigital.com/lakhimpur-22-year-old-worker-dies-while-o/"
       }
-    ]
+    ],
+    "what_happened": "A worker was killed by a press machine during a night shift at a plywood factory."
   },
   {
     "first_report": "2026-04-25",
@@ -315,6 +332,14 @@
           }
         ]
       },
+      "district": {
+        "status": "corrected",
+        "said": [
+          {
+            "value": "Bijnor"
+          }
+        ]
+      },
       "deaths": {
         "status": "one source",
         "said": [
@@ -331,6 +356,7 @@
         "published": "2026-04-25",
         "url": "https://khabreelal.com/Bijnor/chandpur-factory-accident-worker-dies-family-blocks-highway"
       }
-    ]
+    ],
+    "what_happened": "A worker was buried when soil fell on him while he was digging a pit at a factory."
   }
 ]

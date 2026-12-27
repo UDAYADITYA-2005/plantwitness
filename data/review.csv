@@ -1,14 +1,14 @@
 articles,decision,hide,reason,correct,what_happened,fingerprint
-a01 a02,approve,,,,,fb31bc2526c8ce918
-a03 a04,approve,,,,,fb5a29fb7ad2db121
+a01 a02,approve,,,,A worker was killed by a heavy roller at a steel bar factory.,fb31bc2526c8ce918
+a03 a04,approve,,,,A worker was killed by a press machine during a night shift at a plywood factory.,fb5a29fb7ad2db121
 a05,hold,,Death count missing and date unclear,,,f032cebfed9933f9d
 a06,hold,,No accident date and town misspelled,,,f789472b5de3e9cde
-a07,approve,,,,,f3eda81bfb3accba8
+a07,approve,,,district=Bijnor,A worker was buried when soil fell on him while he was digging a pit at a factory.,f3eda81bfb3accba8
 a08,hold,,Place missing,,,f0ffd9fd60524f99d
-a09,approve,,,,,f30f5e4fc289976a1
+a09,approve,,,,Two workers were crushed by a concrete mixer at a construction site.,f30f5e4fc289976a1
 a10,hold,,Place missing,,,f7db1fd7af0906788
-b01 b02 b03,approve,town,One report's town was saved as the district,,,f4ffbf9dbe9eaab80
+b01 b02 b03,approve,town,One report's town was saved as the district,town=Durgapur,Four workers died of suspected gas poisoning while cleaning a gas chamber at a steel plant.,f4ffbf9dbe9eaab80
 b04 b05,hold,,Unclear if the workers were on duty,,,f6a62ec3b00aeacc7
 b06 b07,hold,,Not a workplace accident,,,ff4c6e066d7444047
-b08 b09,approve,,,,,fc16acc7be50544e8
+b08 b09,approve,,,accident_date=2026-12-21,A worker fell from the third floor of a building site along with a lifting machine.,fc16acc7be50544e8
 b10 b11,hold,,Death count rose between reports,,,f0e6fa347e45fba02

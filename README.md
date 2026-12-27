@@ -2,13 +2,31 @@
 
 **Finds Indian factory accidents in local-language news, and works out which reports describe the same one.**
 
-Many worker deaths in India are reported only in a local Hindi, Tamil or Bengali paper. Different papers then disagree on the cause, the worker's age, even which factory it was. Plantwitness reads those reports, joins the ones about the same accident, and shows where they agree and where they don't, with a link to every source.
+Reports of the same accident can appear in different languages and give different facts, even different factory names. Plantwitness reads those reports, joins the ones about the same accident, and puts them side by side to show where they agree and where they don't, with links to the sources.
 
 Built for the Sarvam AI Year-End Hackathon 2026, Open Initiative track.
 
 ## Status
 
-Early build. The code and its offline tests work. **No accuracy result has been published yet.** Numbers will appear here only after a run on real articles, including the mistakes.
+Early build. The code and its offline tests work.
+
+## Results
+
+Two tests on real articles. The pass rules were fixed before each run. **Both sets were small**, so these numbers don't show how well it works in general. They cover sorting articles and matching reports, not the facts taken from them.
+
+| Test | Articles sorted correctly | Reports of the same accident joined | Different accidents wrongly joined | Result |
+|---|---|---|---|---|
+| First, 15 articles | 14 of 15 | 1 of 2 | 0 of 43 | **No-go** |
+| Second, 11 new articles | 7 of 9 | 7 of 7 | 0 of 48 | **Go** |
+
+The first test was a no-go because both real pairs had to be joined. The second test's rule covered matching only, so its two sorting mistakes did not count against it.
+
+Every mistake:
+- **First test, `a11`:** a factory worker hit by a truck on a public road was called a workplace accident (60.2%). That was too unsure to accept, so it went to a person.
+- **First test, `a01+a02`:** two reports of the same accident were not joined (75.0%). Prism was unsure, so a person decided. The papers name different factories.
+- **Second test, `b06` and `b07`:** both report workers who died in a rented house, not at work. Both were called workplace accidents (86.7% and 80.7%) and accepted, with no person asked.
+
+One more article in the first test, `a15`, was sorted correctly but was unsure enough to go to a person. In the second test, `b04` and `b05` were not scored for sorting, because reports differ on whether the workers were asleep. Every answer is in [`results/`](results/).
 
 ## How it works
 

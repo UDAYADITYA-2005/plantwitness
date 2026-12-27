@@ -275,4 +275,4 @@ def test_a_failed_translation_keeps_the_original(client, monkeypatch, capfd, rep
 
 def test_the_page_labels_a_translation(client):
     page = client.get("/").text
-    assert "Translated by Sarvam" in page and "Translation not available" in page
+    assert "Translated by Sarvam" in page and "Translation not available" in page and "Names may be spelled differently in translations." in page

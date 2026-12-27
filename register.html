@@ -52,7 +52,7 @@ footer { padding-top: 1.5rem; padding-bottom: 2.5rem; }
 <header>
   <nav class="brand" aria-label="Main">Plantwitness <a href="/">Compare</a> <a href="/register" aria-current="page">Register</a> <a href="https://github.com/UDAYADITYA-2005/plantwitness">Code on GitHub</a></nav>
   <h1>Workplace accidents, as newspapers reported them</h1>
-  <p>For sourcing teams, insurers, safety auditors and labour groups who need to know when a factory has a serious accident. Many worker deaths in India are reported only in local-language papers, and those papers often disagree.</p>
+  <p>For sourcing teams, insurers, safety auditors and labour groups who need to know when a factory has a serious accident. Reports of the same accident can appear in different languages and give different facts, even different factory names. Plantwitness puts them side by side.</p>
   <p class="next"><a href="/">Compare two reports of your own</a></p>
   <p>Reports of the same accident are put together, so you can see what they agree on and where they differ.</p>
   <p class="checked" id="checked" hidden>Checked against the articles by a person</p>
@@ -97,7 +97,7 @@ function card(a) {
     dates.length ? dates.join(" or ") : `Date of accident ${gap(a, "accident_date", "not found")}, first reported ${day(a.first_report)}`,
     deaths.length ? `${deaths.join(" or ")} ${deaths.join() === "1" ? "death" : "deaths"}${a.facts.deaths.status === "corrected" ? ", corrected by a person" : " reported"}` : `Number of deaths ${gap(a, "deaths", "not found")}`,
     `${n} ${n === 1 ? "report" : "reports"}`].join(". ") + ".", "summary"));
-  if (a.what_happened) box.append(el("p", a.what_happened, "told"), el("p", "Written by a person from the reports", "note"));
+  if (a.what_happened) box.append(el("p", a.what_happened, "told"), el("p", "Checked against the reports by a person", "note"));
 
   if (differ.length || a.factory_names_differ) {
     const strip = el("section", "", "differ"), facts = el("dl");

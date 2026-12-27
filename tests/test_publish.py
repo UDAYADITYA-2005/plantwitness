@@ -251,12 +251,27 @@ def test_the_pages_link_to_each_other():
 
 def test_the_register_page_has_words_for_corrected_and_hidden_facts():
     page = (ROOT / "register.html").read_text(encoding="utf-8")
-    for words in ("Corrected by a person", "Left out after checking", "Written by a person from the reports"):
+    for words in ("Corrected by a person", "Left out after checking", "Checked against the reports by a person"):
         assert words in page
 
 
 @pytest.mark.parametrize("page, other", [("register.html", "/"), ("compare.html", "/register")])
 def test_each_page_says_who_it_is_for_and_links_on(page, other):
     head = (ROOT / page).read_text(encoding="utf-8").split("<header>")[1].split("</header>")[0]
-    assert "For sourcing teams, insurers, safety auditors and labour groups" in head and "local-language papers" in head
+    assert "For sourcing teams, insurers, safety auditors and labour groups" in head and "Plantwitness puts them side by side." in head
+    assert "often disagree" not in head and "Many worker deaths" not in head       # we have no numbers for either
     assert head.count(f'href="{other}"') == 2 and 'href="https://github.com/UDAYADITYA-2005/plantwitness"' in head
+
+
+def test_the_readme_gives_both_results_as_they_are_saved():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "Many worker deaths" not in readme and "No accuracy result" not in readme and "small" in readme
+    for file, verdict in (("first_test", "No-go"), ("fresh_test", "Go")):
+        with open(ROOT / "results" / f"{file}.csv", encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        kinds, same, apart = ([r for r in rows if r["test"] == "kind"], [r for r in rows if r["expected"] == "merge"], [r for r in rows if r["expected"] == "separate"])
+        counts = [f"{sum(r['right'] == 'True' for r in kinds)} of {len(kinds)}", f"{sum(r['got'] == 'merge' for r in same)} of {len(same)}", f"{sum(r['got'] == 'merge' for r in apart)} of {len(apart)}"]
+        assert f"| {' | '.join([*counts, f'**{verdict}**'])} |" in readme
+        for r in rows:
+            if r["right"] == "False":
+                assert f"`{r['item']}`" in readme and f"{float(r['p']):.1%}" in readme, r["item"]
